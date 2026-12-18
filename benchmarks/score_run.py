@@ -12,6 +12,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -1299,6 +1300,17 @@ def _git_require_commit(repo: Path, ref: str) -> str:
     return proc.stdout.strip()
 
 
+_BUILD_ARTIFACT_DIRS = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules", "target"})
+_BUILD_ARTIFACT_EXTS = frozenset({".pyc", ".pyo"})
+
+
+def _is_build_artifact_rel(rel: str) -> bool:
+    parts = Path(rel).parts
+    if any(part in _BUILD_ARTIFACT_DIRS for part in parts):
+        return True
+    return Path(rel).suffix.lower() in _BUILD_ARTIFACT_EXTS
+
+
 def _collect_git_stats(repo: Path, base_ref: str, trunk_ref: str) -> tuple[dict[str, Any], dict[str, Any], str]:
     base_sha = _git_require_commit(repo, base_ref)
     head_sha = _git_require_commit(repo, "HEAD")
@@ -1306,8 +1318,57 @@ def _collect_git_stats(repo: Path, base_ref: str, trunk_ref: str) -> tuple[dict[
 
     commits_out = _git_run(repo, "rev-list", "--count", f"{base_sha}..{head_sha}").stdout.strip()
     merges_out = _git_run(repo, "rev-list", "--merges", "--count", f"{base_sha}..{head_sha}").stdout.strip()
-    shortstat = _git_run(repo, "diff", "--shortstat", f"{base_sha}..{head_sha}").stdout.strip()
-    diff_patch = _git_run(repo, "diff", f"{base_sha}..{head_sha}").stdout
+
+    # Check if the agent left uncommitted / untracked source changes (e.g. plugins whose policy
+    # forbids `git commit` without explicit user authorization). Compute a read-only snapshot diff
+    # via a throwaway GIT_INDEX_FILE so the repo's real index and HEAD stay untouched.
+    status_proc = _git_run(repo, "status", "--porcelain=v1", "-z", "-uall")
+    dirty_paths: list[str] = []
+    if status_proc.returncode == 0 and status_proc.stdout:
+        tokens = status_proc.stdout.split("\0")
+        idx = 0
+        while idx < len(tokens):
+            tok = tokens[idx]
+            idx += 1
+            if len(tok) < 4:
+                continue
+            code = tok[:2]
+            rel = tok[3:]
+            if code[0] in ("R", "C") or code[1] in ("R", "C"):
+                if idx < len(tokens):
+                    idx += 1
+            if rel and not _is_build_artifact_rel(rel):
+                dirty_paths.append(rel)
+
+    uncommitted_changes = len(dirty_paths) > 0
+    if uncommitted_changes:
+        with tempfile.TemporaryDirectory(prefix="pstack-score-idx-") as td:
+            idx_env = dict(os.environ)
+            idx_env["GIT_INDEX_FILE"] = str(Path(td) / "index")
+            subprocess.run(["git", "-C", str(repo), "read-tree", "HEAD"], env=idx_env, check=True, capture_output=True)
+            subprocess.run(
+                ["git", "-C", str(repo), "add", "-A", "--", *dirty_paths],
+                env=idx_env,
+                check=True,
+                capture_output=True,
+            )
+            shortstat = subprocess.run(
+                ["git", "-C", str(repo), "diff", "--cached", "--shortstat", base_sha],
+                env=idx_env,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            diff_patch = subprocess.run(
+                ["git", "-C", str(repo), "diff", "--cached", base_sha],
+                env=idx_env,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+    else:
+        shortstat = _git_run(repo, "diff", "--shortstat", f"{base_sha}..{head_sha}").stdout.strip()
+        diff_patch = _git_run(repo, "diff", f"{base_sha}..{head_sha}").stdout
 
     m_files = DIFF_STAT_FILES_RE.search(shortstat)
     m_ins = DIFF_STAT_INS_RE.search(shortstat)
@@ -1321,6 +1382,7 @@ def _collect_git_stats(repo: Path, base_ref: str, trunk_ref: str) -> tuple[dict[
         "files_changed": int(m_files.group(1)) if m_files else 0,
         "insertions": int(m_ins.group(1)) if m_ins else 0,
         "deletions": int(m_del.group(1)) if m_del else 0,
+        "uncommitted_changes": uncommitted_changes,
     }
 
     mt = _git_run(repo, "merge-tree", "--write-tree", "--name-only", "-z", trunk_sha, head_sha)
