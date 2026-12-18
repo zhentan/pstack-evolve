@@ -15,6 +15,7 @@
     "reasoning_effort": "xhigh",
     "auth_mode": "oauth-volume",
     "models_profile": "zero-claude",
+    "strip_prompt_slash_prefix": true,
     "score": true,
     "dry_run": false,
     "timeout_s": 10800
@@ -36,6 +37,7 @@
       "codex_plugin_dirs": [
         "plugins/audit-cap"
       ],
+      "prompt_prefix": "$audit-cap:audit-cap ",
       "models_profile": "zero-claude"
     },
     {
@@ -45,6 +47,7 @@
       "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-01-ledger/codex-pstack",
       "title": "Bench codex-3arm pilot-01-ledger — Run 3",
       "pinned_sha": "bf874d1f6a0e3cf94fb79856de5fc7ce9166086c",
+      "prompt_prefix": "$pstack:poteto-mode ",
       "codex_marketplace_plugins": [
         "Bon99yun/pstack-codex@bf874d1f6a0e3cf94fb79856de5fc7ce9166086c@pstack"
       ]
@@ -65,6 +68,7 @@
       "codex_plugin_dirs": [
         "plugins/audit-cap"
       ],
+      "prompt_prefix": "$audit-cap:audit-cap ",
       "models_profile": "zero-claude"
     },
     {
@@ -74,6 +78,7 @@
       "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-02-pipeline/codex-pstack",
       "title": "Bench codex-3arm pilot-02-pipeline — Run 3",
       "pinned_sha": "bf874d1f6a0e3cf94fb79856de5fc7ce9166086c",
+      "prompt_prefix": "$pstack:poteto-mode ",
       "codex_marketplace_plugins": [
         "Bon99yun/pstack-codex@bf874d1f6a0e3cf94fb79856de5fc7ce9166086c@pstack"
       ]
@@ -94,6 +99,7 @@
       "codex_plugin_dirs": [
         "plugins/audit-cap"
       ],
+      "prompt_prefix": "$audit-cap:audit-cap ",
       "models_profile": "zero-claude"
     },
     {
@@ -103,6 +109,7 @@
       "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-03-openrayneo-remote/codex-pstack",
       "title": "Bench codex-3arm pilot-03-openrayneo-remote — Run 3",
       "pinned_sha": "bf874d1f6a0e3cf94fb79856de5fc7ce9166086c",
+      "prompt_prefix": "$pstack:poteto-mode ",
       "codex_marketplace_plugins": [
         "Bon99yun/pstack-codex@bf874d1f6a0e3cf94fb79856de5fc7ce9166086c@pstack"
       ]
@@ -123,6 +130,7 @@
       "codex_plugin_dirs": [
         "plugins/audit-cap"
       ],
+      "prompt_prefix": "$audit-cap:audit-cap ",
       "models_profile": "zero-claude"
     },
     {
@@ -132,6 +140,7 @@
       "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-04-lark-scan/codex-pstack",
       "title": "Bench codex-3arm pilot-04-lark-scan — Run 3",
       "pinned_sha": "bf874d1f6a0e3cf94fb79856de5fc7ce9166086c",
+      "prompt_prefix": "$pstack:poteto-mode ",
       "codex_marketplace_plugins": [
         "Bon99yun/pstack-codex@bf874d1f6a0e3cf94fb79856de5fc7ce9166086c@pstack"
       ]

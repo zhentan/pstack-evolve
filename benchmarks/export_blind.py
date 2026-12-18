@@ -30,6 +30,9 @@ FIXED_REF_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"/bench-stage/[^\s\"'`,)]+", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9_])Bon99yun/pstack-codex(?![A-Za-z0-9_])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9_])zhentan/pstack-evolve(?![A-Za-z0-9_])", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9_])\$audit-cap:[A-Za-z0-9._-]+(?![A-Za-z0-9_])", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9_])\$pstack:[A-Za-z0-9._-]+(?![A-Za-z0-9_])", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9_])/?poteto-(?:swarm|mode|help)(?![A-Za-z0-9_])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9_])audit-cap@pstack-evolve(?![A-Za-z0-9_])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9_])pstack@pstack-codex(?![A-Za-z0-9_])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9_])codex[-_]audit[-_]cap(?![A-Za-z0-9_])", re.IGNORECASE),
@@ -40,6 +43,7 @@ FIXED_REF_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?<![A-Za-z0-9_])pstack-codex(?![A-Za-z0-9_])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9_])audit-cap(?![A-Za-z0-9_])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9_])pstack(?![A-Za-z0-9_])", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9_])deslop(?![A-Za-z0-9_])", re.IGNORECASE),
     re.compile(
         r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
         re.IGNORECASE,

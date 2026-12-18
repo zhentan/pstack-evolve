@@ -51,6 +51,8 @@ from core.pstack_evolve.signals import extract_session_signals
 
 NATURAL_ACTIVATION_KEYS: tuple[str, ...] = (
     "audit-cap",
+    "poteto-mode",
+    "deslop",
     "agy-print",
     "claude-print",
     "codex-exec",
@@ -63,6 +65,8 @@ NATURAL_ACTIVATION_KEYS: tuple[str, ...] = (
 
 SKILL_ACTIVATION_KEYS: tuple[str, ...] = (
     "audit-cap",
+    "poteto-mode",
+    "deslop",
     "decomposition-review",
     "failure-triage",
     "pr-review-etiquette",
@@ -978,6 +982,54 @@ def parse_codex_rollout_metrics(
                     bucket["output_tokens"] += d_out
                 continue
 
+            if top_type == "event_msg" and item_type == "item_completed":
+                ev_item = item.get("item")
+                if isinstance(ev_item, dict) and ev_item.get("type") == "CommandExecution":
+                    raw_cmd = ev_item.get("command")
+                    if isinstance(raw_cmd, list) and raw_cmd:
+                        parts = [str(x) for x in raw_cmd]
+                        if (
+                            len(parts) >= 3
+                            and os.path.basename(parts[0]) in ("bash", "sh", "zsh")
+                            and parts[1] in ("-c", "-lc", "-cl")
+                        ):
+                            cmd_str = parts[2]
+                        else:
+                            cmd_str = " ".join(parts)
+                    elif isinstance(raw_cmd, str):
+                        cmd_str = raw_cmd
+                    else:
+                        cmd_str = ""
+                    cmd_str = cmd_str.strip()
+                    if cmd_str:
+                        if "hermetic-verify.sh" in cmd_str:
+                            activations["hermetic-verify.sh"] += 1
+                        for skill_key in SKILL_ACTIVATION_KEYS:
+                            if f"{skill_key}/SKILL.md" in cmd_str:
+                                activations[skill_key] += 1
+                        audit_kind = _classify_audit_cmd(cmd_str)
+                        if audit_kind is not None:
+                            activations[audit_kind] += 1
+                            audit_rounds += 1
+                            audit_invocations += 1
+                        elif is_audit_command(cmd_str):
+                            audit_rounds += 1
+                            audit_invocations += 1
+                        ev_exit = ev_item.get("exit_code")
+                        exit_code = ev_exit if isinstance(ev_exit, int) and not isinstance(ev_exit, bool) else None
+                        agg_out = str(ev_item.get("aggregated_output") or "")
+                        if CONFLICT_LINE_RE.search(agg_out):
+                            merge_conflicts += len(CONFLICT_LINE_RE.findall(agg_out))
+                        verification_commands.append(
+                            {
+                                "transcript": session_id,
+                                "command": _truncate_command(cmd_str, 4000),
+                                "exit_code": exit_code,
+                                "output_summary": _extract_summary_lines(agg_out),
+                            }
+                        )
+                continue
+
             if item_type in ("function_call", "custom_tool_call", "local_shell_call"):
                 tname = str(item.get("name") or ("local_shell" if item_type == "local_shell_call" else "tool"))
                 call_id = str(item.get("call_id") or "")
@@ -985,6 +1037,11 @@ def parse_codex_rollout_metrics(
                 args_dict = parse_args_dict(raw_args)
                 is_cmd_tool = tname.lower() in COMMAND_EXEC_TOOLS or item_type == "local_shell_call"
                 cmd_str = _extract_codex_cmd_str(tname, item) if is_cmd_tool else ""
+                is_code_mode_js = (
+                    item_type == "custom_tool_call"
+                    and tname.lower() == "exec"
+                    and ("tools.exec_command(" in cmd_str or "tools.apply_patch(" in cmd_str)
+                )
                 if is_cmd_tool and not args_dict and cmd_str:
                     args_dict = {"command": cmd_str}
 
@@ -992,7 +1049,7 @@ def parse_codex_rollout_metrics(
                 tool_calls_by_name[tname] += 1
 
                 is_audit = False
-                if is_cmd_tool:
+                if is_cmd_tool and not is_code_mode_js:
                     if "hermetic-verify.sh" in cmd_str:
                         activations["hermetic-verify.sh"] += 1
                     for skill_key in SKILL_ACTIVATION_KEYS:

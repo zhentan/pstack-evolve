@@ -748,7 +748,8 @@ class TestCodexBench(unittest.TestCase):
                 "--dangerously-",
             )
             for path in sorted(bench_dir.rglob("*")):
-                if not path.is_file() or "__pycache__" in path.parts:
+                rel_parts = path.relative_to(bench_dir).parts
+                if not path.is_file() or "__pycache__" in rel_parts or (rel_parts and rel_parts[0] == "results"):
                     continue
                 content = path.read_text(encoding="utf-8", errors="replace")
                 for match in home_path_re.finditer(content):

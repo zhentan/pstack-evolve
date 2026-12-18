@@ -1192,6 +1192,8 @@ def run_docker_arm(
     codex_account_bin: Path | None = None,
     require_codex_auth: bool = False,
     codex_sandbox: str = "workspace-write",
+    strip_prompt_slash_prefix: bool = False,
+    prompt_prefix: str = "",
     container_umask: str | int | None = None,
     validate_plugin: bool = True,
     dry_run: bool = False,
@@ -1229,6 +1231,10 @@ def run_docker_arm(
 
     container_repo = f"/bench/run-{container_run_slot}"
     prompt = render_task_prompt(resolved_task_dir, Path(container_repo))
+    if strip_prompt_slash_prefix:
+        prompt = re.sub(r"^\s*/[A-Za-z0-9._:-]+\s+", "", prompt, count=1)
+    if prompt_prefix:
+        prompt = f"{prompt_prefix}{prompt}"
 
     resolved_memory_dir: str | None = None
     if memory_dir is not None:
@@ -1720,6 +1726,8 @@ def run_suite(
             codex_account=str(arm_acct) if arm_acct else None,
             require_codex_auth=False,
             codex_sandbox=str(merged.get("codex_sandbox", "workspace-write")),
+            strip_prompt_slash_prefix=bool(merged.get("strip_prompt_slash_prefix", False)),
+            prompt_prefix=str(merged.get("prompt_prefix", "")),
             container_umask=container_umask if container_umask is not None else merged.get("container_umask"),
             dry_run=bool(merged.get("dry_run", False)),
         )
