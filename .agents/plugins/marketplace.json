@@ -1,0 +1,32 @@
+{
+  "interface": {
+    "displayName": "pstack Evolve"
+  },
+  "name": "pstack-evolve",
+  "plugins": [
+    {
+      "category": "Productivity",
+      "name": "evolve",
+      "policy": {
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
+      },
+      "source": {
+        "path": "./plugins/evolve",
+        "source": "local"
+      }
+    },
+    {
+      "category": "Developer Tools",
+      "name": "audit-cap",
+      "policy": {
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
+      },
+      "source": {
+        "path": "./plugins/audit-cap",
+        "source": "local"
+      }
+    }
+  ]
+}

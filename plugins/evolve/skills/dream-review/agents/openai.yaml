@@ -1,0 +1,6 @@
+interface:
+  display_name: "Dream Review"
+  short_description: "Morning triage, weekly memory hygiene, and 3-layer progress reports"
+  default_prompt: "/dream-review Triage draft proposals and inspect weekly progress"
+policy:
+  allow_implicit_invocation: false

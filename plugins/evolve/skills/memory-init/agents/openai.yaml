@@ -1,0 +1,6 @@
+interface:
+  display_name: "Memory Init"
+  short_description: "Scaffold private workspace memory, pointer rules, and nightly dreaming"
+  default_prompt: "/memory-init Initialize my private workspace memory repo and nightly dreaming routine"
+policy:
+  allow_implicit_invocation: false

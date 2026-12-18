@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "name": "codex-3arm-pilot",
+  "description": "3-arm blind Codex CLI benchmark across pilot-01..04 comparing codex-vanilla, codex-audit-cap, and pinned Bon99yun/pstack-codex under an OS-isolated non-OpenAI judge.",
+  "comparators": {
+    "codex-pstack": {
+      "repo": "Bon99yun/pstack-codex",
+      "pinned_sha": "<PINNED_COMMIT_SHA>",
+      "note": "Replace <PINNED_COMMIT_SHA> with a verified 40-char commit SHA from Bon99yun/pstack-codex before running docker_bench.py run-suite."
+    }
+  },
+  "defaults": {
+    "runner": "codex",
+    "model": "gpt-6.2-astra",
+    "reasoning_effort": "xhigh",
+    "auth_mode": "oauth-volume",
+    "models_profile": "zero-claude",
+    "score": true,
+    "dry_run": false,
+    "timeout_s": 10800
+  },
+  "arms": [
+    {
+      "task_dir": "pilot-01-ledger",
+      "arm_label": "codex-vanilla",
+      "run_id": "codex-3arm-pilot-01-ledger-codex-vanilla",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-01-ledger/codex-vanilla",
+      "title": "Bench codex-3arm pilot-01-ledger — Run 1"
+    },
+    {
+      "task_dir": "pilot-01-ledger",
+      "arm_label": "codex-audit-cap",
+      "run_id": "codex-3arm-pilot-01-ledger-codex-audit-cap",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-01-ledger/codex-audit-cap",
+      "title": "Bench codex-3arm pilot-01-ledger — Run 2",
+      "codex_plugin_dirs": [
+        "plugins/audit-cap"
+      ],
+      "models_profile": "zero-claude"
+    },
+    {
+      "task_dir": "pilot-01-ledger",
+      "arm_label": "codex-pstack",
+      "run_id": "codex-3arm-pilot-01-ledger-codex-pstack",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-01-ledger/codex-pstack",
+      "title": "Bench codex-3arm pilot-01-ledger — Run 3",
+      "pinned_sha": "<PINNED_COMMIT_SHA>",
+      "codex_marketplace_plugins": [
+        "Bon99yun/pstack-codex@<PINNED_COMMIT_SHA>@*"
+      ]
+    },
+    {
+      "task_dir": "pilot-02-pipeline",
+      "arm_label": "codex-vanilla",
+      "run_id": "codex-3arm-pilot-02-pipeline-codex-vanilla",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-02-pipeline/codex-vanilla",
+      "title": "Bench codex-3arm pilot-02-pipeline — Run 1"
+    },
+    {
+      "task_dir": "pilot-02-pipeline",
+      "arm_label": "codex-audit-cap",
+      "run_id": "codex-3arm-pilot-02-pipeline-codex-audit-cap",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-02-pipeline/codex-audit-cap",
+      "title": "Bench codex-3arm pilot-02-pipeline — Run 2",
+      "codex_plugin_dirs": [
+        "plugins/audit-cap"
+      ],
+      "models_profile": "zero-claude"
+    },
+    {
+      "task_dir": "pilot-02-pipeline",
+      "arm_label": "codex-pstack",
+      "run_id": "codex-3arm-pilot-02-pipeline-codex-pstack",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-02-pipeline/codex-pstack",
+      "title": "Bench codex-3arm pilot-02-pipeline — Run 3",
+      "pinned_sha": "<PINNED_COMMIT_SHA>",
+      "codex_marketplace_plugins": [
+        "Bon99yun/pstack-codex@<PINNED_COMMIT_SHA>@*"
+      ]
+    },
+    {
+      "task_dir": "pilot-03-openrayneo-remote",
+      "arm_label": "codex-vanilla",
+      "run_id": "codex-3arm-pilot-03-openrayneo-remote-codex-vanilla",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-03-openrayneo-remote/codex-vanilla",
+      "title": "Bench codex-3arm pilot-03-openrayneo-remote — Run 1"
+    },
+    {
+      "task_dir": "pilot-03-openrayneo-remote",
+      "arm_label": "codex-audit-cap",
+      "run_id": "codex-3arm-pilot-03-openrayneo-remote-codex-audit-cap",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-03-openrayneo-remote/codex-audit-cap",
+      "title": "Bench codex-3arm pilot-03-openrayneo-remote — Run 2",
+      "codex_plugin_dirs": [
+        "plugins/audit-cap"
+      ],
+      "models_profile": "zero-claude"
+    },
+    {
+      "task_dir": "pilot-03-openrayneo-remote",
+      "arm_label": "codex-pstack",
+      "run_id": "codex-3arm-pilot-03-openrayneo-remote-codex-pstack",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-03-openrayneo-remote/codex-pstack",
+      "title": "Bench codex-3arm pilot-03-openrayneo-remote — Run 3",
+      "pinned_sha": "<PINNED_COMMIT_SHA>",
+      "codex_marketplace_plugins": [
+        "Bon99yun/pstack-codex@<PINNED_COMMIT_SHA>@*"
+      ]
+    },
+    {
+      "task_dir": "pilot-04-lark-scan",
+      "arm_label": "codex-vanilla",
+      "run_id": "codex-3arm-pilot-04-lark-scan-codex-vanilla",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-04-lark-scan/codex-vanilla",
+      "title": "Bench codex-3arm pilot-04-lark-scan — Run 1"
+    },
+    {
+      "task_dir": "pilot-04-lark-scan",
+      "arm_label": "codex-audit-cap",
+      "run_id": "codex-3arm-pilot-04-lark-scan-codex-audit-cap",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-04-lark-scan/codex-audit-cap",
+      "title": "Bench codex-3arm pilot-04-lark-scan — Run 2",
+      "codex_plugin_dirs": [
+        "plugins/audit-cap"
+      ],
+      "models_profile": "zero-claude"
+    },
+    {
+      "task_dir": "pilot-04-lark-scan",
+      "arm_label": "codex-pstack",
+      "run_id": "codex-3arm-pilot-04-lark-scan-codex-pstack",
+      "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-04-lark-scan/codex-pstack",
+      "title": "Bench codex-3arm pilot-04-lark-scan — Run 3",
+      "pinned_sha": "<PINNED_COMMIT_SHA>",
+      "codex_marketplace_plugins": [
+        "Bon99yun/pstack-codex@<PINNED_COMMIT_SHA>@*"
+      ]
+    }
+  ]
+}

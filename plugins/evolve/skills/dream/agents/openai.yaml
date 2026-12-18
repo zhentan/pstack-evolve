@@ -1,0 +1,6 @@
+interface:
+  display_name: "Nightly Dream"
+  short_description: "Draft-only cross-harness transcript scan and <=3 cited proposals"
+  default_prompt: "/dream Scan the last 24h of workspace transcripts and draft proposals"
+policy:
+  allow_implicit_invocation: false

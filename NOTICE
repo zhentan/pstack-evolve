@@ -1,0 +1,22 @@
+Third-Party Licenses and Attributions
+=====================================
+
+`pstack-evolve` is distributed under the MIT License (see LICENSE). It incorporates
+or references the following third-party open-source projects:
+
+1. pstack (`cursor/plugins/pstack`)
+   - Copyright (c) Lauren Tan (`@poteto`) and contributors
+   - License: MIT License
+   - Upstream: https://github.com/cursor/plugins/tree/main/pstack
+   - Usage: Design inspiration and workflow conventions for skill and memory evolution.
+
+2. Lark (`lark-parser/lark`)
+   - Copyright (c) Erez Shinan and Lark contributors
+   - License: MIT License
+   - Upstream: https://github.com/lark-parser/lark
+   - Usage: Public benchmark task fixture (`lark-parser/lark#1592`, *Add `Lark.scan()`*).
+
+3. OpenRayneo (`zhentan/OpenRayneo`, forked from `Tobi1chi/OpenRayneo`)
+   - License: Apache License 2.0
+   - Upstream: https://github.com/zhentan/OpenRayneo
+   - Usage: Public brownfield Rust + Python benchmark task fixture.

@@ -1,0 +1,43 @@
+{
+  "author": {
+    "name": "zhentan",
+    "url": "https://github.com/zhentan/pstack-evolve"
+  },
+  "description": "Self-improving personal memory, rejection-driven taste bar, draft-only cross-harness nightly dreaming, 3-layer progress reporting, and eval-gated skill evolution.",
+  "homepage": "https://github.com/zhentan/pstack-evolve",
+  "interface": {
+    "brandColor": "#0EA5E9",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "category": "Productivity",
+    "composerIcon": "./assets/logo.svg",
+    "defaultPrompt": [
+      "/memory-init Initialize my private workspace memory repo and nightly dreaming routine",
+      "/taste review Review this diff against my personal taste bar",
+      "/dream-review Triage last night's draft proposals and inspect weekly progress"
+    ],
+    "developerName": "zhentan",
+    "displayName": "pstack Evolve",
+    "logo": "./assets/logo.svg",
+    "longDescription": "Maintains a private cross-project memory repository behind a <=500 B pointer block, captures rejections in a crisp taste bar, drafts nightly transcript proposals without mutating live memory, compiles 3-layer weekly progress reports, and hill-climbs skills behind eval gates.",
+    "screenshots": [],
+    "shortDescription": "Private workspace memory, taste bar, nightly dreaming & skill evals",
+    "websiteURL": "https://github.com/zhentan/pstack-evolve"
+  },
+  "keywords": [
+    "memory",
+    "self-improvement",
+    "taste",
+    "dreaming",
+    "evals",
+    "pstack",
+    "harness"
+  ],
+  "license": "MIT",
+  "name": "evolve",
+  "repository": "https://github.com/zhentan/pstack-evolve",
+  "skills": "./skills/",
+  "version": "0.1.0"
+}

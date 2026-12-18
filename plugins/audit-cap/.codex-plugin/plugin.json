@@ -1,0 +1,40 @@
+{
+  "author": {
+    "name": "zhentan",
+    "url": "https://github.com/zhentan/pstack-evolve"
+  },
+  "description": "Bounded cross-vendor code audit loop (Round 1 live tests + Round 2 invariant audit + Loop-Exit Arbiter + fail-closed honesty) with zero always-on AGENTS.md bloat.",
+  "homepage": "https://github.com/zhentan/pstack-evolve",
+  "interface": {
+    "brandColor": "#F59E0B",
+    "capabilities": [
+      "Read"
+    ],
+    "category": "Developer Tools",
+    "composerIcon": "./assets/logo.svg",
+    "defaultPrompt": [
+      "/audit-cap Audit this diff against the spec with cross-vendor verification",
+      "Audit these multi-file changes with Round 1 live tests and Round 2 invariant checks"
+    ],
+    "developerName": "zhentan",
+    "displayName": "pstack Audit Cap",
+    "logo": "./assets/logo.svg",
+    "longDescription": "Runs a bounded cross-vendor verification discipline on substantial coding changes: Round 1 full audit with live test output on stdin, Round 2 post-fix invariant audit, vendor-independent Loop-Exit Arbiter triage, fast-exit on zero real blockers, and fail-closed Not verified / Residue reporting.",
+    "screenshots": [],
+    "shortDescription": "Bounded 2-round cross-vendor audit loop & Loop-Exit Arbiter",
+    "websiteURL": "https://github.com/zhentan/pstack-evolve"
+  },
+  "keywords": [
+    "audit",
+    "verification",
+    "cross-vendor",
+    "code-review",
+    "pstack",
+    "harness"
+  ],
+  "license": "MIT",
+  "name": "audit-cap",
+  "repository": "https://github.com/zhentan/pstack-evolve",
+  "skills": "./skills/",
+  "version": "0.1.0"
+}

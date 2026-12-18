@@ -1,0 +1,6 @@
+interface:
+  display_name: "Audit Cap"
+  short_description: "Bounded 2-round cross-vendor audit loop with Loop-Exit Arbiter"
+  default_prompt: "/audit-cap Audit the current changes with cross-vendor verification"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,25 @@
+{
+  "author": {
+    "name": "zhentan"
+  },
+  "description": "Self-improving personal memory, rejection-driven taste bar, draft-only cross-harness nightly dreaming, 3-layer progress reporting, and eval-gated skill evolution.",
+  "displayName": "pstack Evolve",
+  "keywords": [
+    "memory",
+    "self-improvement",
+    "taste",
+    "dreaming",
+    "evals",
+    "pstack",
+    "harness"
+  ],
+  "license": "MIT",
+  "logo": "assets/logo.svg",
+  "name": "pstack-evolve",
+  "suggestedPrompts": [
+    "/memory-init Initialize my private workspace memory repo and nightly dreaming routine",
+    "/taste review Review this diff against my personal taste bar",
+    "/dream-review Triage last night's draft proposals and inspect weekly progress"
+  ],
+  "version": "0.1.0"
+}

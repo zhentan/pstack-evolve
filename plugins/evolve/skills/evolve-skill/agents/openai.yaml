@@ -1,0 +1,6 @@
+interface:
+  display_name: "Evolve Skill"
+  short_description: "Eval-gated Karpathy keep-or-revert hill-climber for single skill files"
+  default_prompt: "/evolve-skill Run eval-gated skill optimization on a target SKILL.md"
+policy:
+  allow_implicit_invocation: false

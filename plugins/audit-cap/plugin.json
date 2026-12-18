@@ -1,0 +1,23 @@
+{
+  "author": {
+    "name": "zhentan"
+  },
+  "description": "Bounded cross-vendor code audit loop (Round 1 live tests + Round 2 invariant audit + Loop-Exit Arbiter + fail-closed honesty) with zero always-on rule bloat.",
+  "displayName": "pstack Audit Cap",
+  "keywords": [
+    "audit",
+    "verification",
+    "cross-vendor",
+    "code-review",
+    "pstack",
+    "harness"
+  ],
+  "license": "MIT",
+  "logo": "assets/logo.svg",
+  "name": "pstack-audit-cap",
+  "suggestedPrompts": [
+    "/audit-cap Audit the current diff against the spec with cross-vendor verification",
+    "/audit-cap Review these multi-file changes and verify invariants live"
+  ],
+  "version": "0.1.0"
+}

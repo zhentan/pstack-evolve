@@ -1,0 +1,6 @@
+interface:
+  display_name: "Taste Bar"
+  short_description: "Log rejections into taste.md, capture evals, and run cross-vendor reviews"
+  default_prompt: "/taste review Review this diff against my personal taste bar"
+policy:
+  allow_implicit_invocation: false
