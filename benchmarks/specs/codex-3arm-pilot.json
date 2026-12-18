@@ -5,8 +5,8 @@
   "comparators": {
     "codex-pstack": {
       "repo": "Bon99yun/pstack-codex",
-      "pinned_sha": "<PINNED_COMMIT_SHA>",
-      "note": "Replace <PINNED_COMMIT_SHA> with a verified 40-char commit SHA from Bon99yun/pstack-codex before running docker_bench.py run-suite."
+      "pinned_sha": "bf874d1f6a0e3cf94fb79856de5fc7ce9166086c",
+      "note": "Pinned to Bon99yun/pstack-codex commit bf874d1f6a0e3cf94fb79856de5fc7ce9166086c (v0.15.51-codex.16)."
     }
   },
   "defaults": {
@@ -44,9 +44,9 @@
       "run_id": "codex-3arm-pilot-01-ledger-codex-pstack",
       "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-01-ledger/codex-pstack",
       "title": "Bench codex-3arm pilot-01-ledger — Run 3",
-      "pinned_sha": "<PINNED_COMMIT_SHA>",
+      "pinned_sha": "bf874d1f6a0e3cf94fb79856de5fc7ce9166086c",
       "codex_marketplace_plugins": [
-        "Bon99yun/pstack-codex@<PINNED_COMMIT_SHA>@*"
+        "Bon99yun/pstack-codex@bf874d1f6a0e3cf94fb79856de5fc7ce9166086c@pstack"
       ]
     },
     {
@@ -73,9 +73,9 @@
       "run_id": "codex-3arm-pilot-02-pipeline-codex-pstack",
       "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-02-pipeline/codex-pstack",
       "title": "Bench codex-3arm pilot-02-pipeline — Run 3",
-      "pinned_sha": "<PINNED_COMMIT_SHA>",
+      "pinned_sha": "bf874d1f6a0e3cf94fb79856de5fc7ce9166086c",
       "codex_marketplace_plugins": [
-        "Bon99yun/pstack-codex@<PINNED_COMMIT_SHA>@*"
+        "Bon99yun/pstack-codex@bf874d1f6a0e3cf94fb79856de5fc7ce9166086c@pstack"
       ]
     },
     {
@@ -102,9 +102,9 @@
       "run_id": "codex-3arm-pilot-03-openrayneo-remote-codex-pstack",
       "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-03-openrayneo-remote/codex-pstack",
       "title": "Bench codex-3arm pilot-03-openrayneo-remote — Run 3",
-      "pinned_sha": "<PINNED_COMMIT_SHA>",
+      "pinned_sha": "bf874d1f6a0e3cf94fb79856de5fc7ce9166086c",
       "codex_marketplace_plugins": [
-        "Bon99yun/pstack-codex@<PINNED_COMMIT_SHA>@*"
+        "Bon99yun/pstack-codex@bf874d1f6a0e3cf94fb79856de5fc7ce9166086c@pstack"
       ]
     },
     {
@@ -131,9 +131,9 @@
       "run_id": "codex-3arm-pilot-04-lark-scan-codex-pstack",
       "out_dir": "benchmarks/results/codex-3arm-pilot/pilot-04-lark-scan/codex-pstack",
       "title": "Bench codex-3arm pilot-04-lark-scan — Run 3",
-      "pinned_sha": "<PINNED_COMMIT_SHA>",
+      "pinned_sha": "bf874d1f6a0e3cf94fb79856de5fc7ce9166086c",
       "codex_marketplace_plugins": [
-        "Bon99yun/pstack-codex@<PINNED_COMMIT_SHA>@*"
+        "Bon99yun/pstack-codex@bf874d1f6a0e3cf94fb79856de5fc7ce9166086c@pstack"
       ]
     }
   ]

@@ -140,10 +140,14 @@ def build_container_codex_config(
     auth_mode: str = "oauth-volume",
     model: str = DEFAULT_CODEX_MODEL,
     reasoning_effort: str | None = "xhigh",
+    sandbox_mode: str = "workspace-write",
+    container_repo: str | None = None,
     marketplaces: Mapping[str, str] | None = None,
     enabled_plugins: Sequence[str] = (),
 ) -> str:
-    """Render an isolated Codex config.toml with network-enabled workspace-write sandbox."""
+    """Render an isolated Codex config.toml with network-enabled sandbox and trusted workspace."""
+    if sandbox_mode not in ("workspace-write", "danger-full-access", "read-only"):
+        raise ValueError(f"Unsupported codex sandbox_mode: {sandbox_mode!r}")
     lines = ['cli_auth_credentials_store = "file"']
     if auth_mode == "oauth-volume":
         lines.append('forced_login_method = "chatgpt"')
@@ -153,12 +157,20 @@ def build_container_codex_config(
     lines.extend(
         [
             'approval_policy = "never"',
-            'sandbox_mode = "workspace-write"',
+            f"sandbox_mode = {json.dumps(sandbox_mode)}",
             "",
             "[sandbox_workspace_write]",
             "network_access = true",
         ]
     )
+    if container_repo:
+        lines.extend(
+            [
+                "",
+                f"[projects.{json.dumps(container_repo)}]",
+                'trust_level = "trusted"',
+            ]
+        )
     if marketplaces:
         for mkt_name in sorted(marketplaces):
             key_expr = mkt_name if _TOML_BARE_KEY_RE.fullmatch(mkt_name) else json.dumps(mkt_name)
@@ -384,6 +396,23 @@ def _resolve_codex_binary(explicit: Path | None = None) -> Path | None:
             continue
         return resolved
     return None
+
+
+def _codex_binary_mounts(resolved_codex: Path) -> list[str]:
+    """Build read-only bind mounts for codex and sibling helper binaries (e.g. codex-code-mode-host)."""
+    mounts = ["-v", f"{resolved_codex}:/usr/local/bin/codex:ro"]
+    parent = resolved_codex.parent
+    if parent.is_dir():
+        for sib in sorted(parent.glob("codex-*")):
+            if sib.name == "codex-account":
+                continue
+            try:
+                sib_res = sib.resolve()
+            except OSError:
+                continue
+            if sib_res.is_file() and os.access(sib_res, os.X_OK):
+                mounts.extend(["-v", f"{sib_res}:/usr/local/bin/{sib.name}:ro"])
+    return mounts
 
 
 def resolve_host_codex_dir(
@@ -1000,8 +1029,7 @@ def check_codex_auth_in_docker(
             "CODEX_HOME=/bench-home/.codex",
             "-v",
             f"{stage_root}:/bench-stage:ro",
-            "-v",
-            f"{resolved_codex}:/usr/local/bin/codex:ro",
+            *_codex_binary_mounts(resolved_codex),
             image,
             (
                 "mkdir -p -m 0700 /bench-home/.codex && "
@@ -1163,6 +1191,7 @@ def run_docker_arm(
     codex_account: str | None = None,
     codex_account_bin: Path | None = None,
     require_codex_auth: bool = False,
+    codex_sandbox: str = "workspace-write",
     container_umask: str | int | None = None,
     validate_plugin: bool = True,
     dry_run: bool = False,
@@ -1185,6 +1214,10 @@ def run_docker_arm(
             )
     if auth_mode not in ("oauth-volume", "api-key"):
         raise ValueError(f"Unsupported auth_mode {auth_mode!r}; expected oauth-volume or api-key")
+    if codex_sandbox not in ("workspace-write", "danger-full-access"):
+        raise ValueError(
+            f"Unsupported codex_sandbox {codex_sandbox!r}; expected 'workspace-write' or 'danger-full-access'"
+        )
     resolved_umask = resolve_container_umask(container_umask)
     resolved_model = model or (DEFAULT_CODEX_MODEL if runner_norm == "codex" else DEFAULT_AGY_MODEL)
 
@@ -1312,6 +1345,8 @@ def run_docker_arm(
             auth_mode=auth_mode,
             model=resolved_model if runner_norm == "codex" else DEFAULT_CODEX_MODEL,
             reasoning_effort=reasoning_effort,
+            sandbox_mode=codex_sandbox,
+            container_repo=container_repo,
             marketplaces=codex_marketplaces,
             enabled_plugins=enabled_codex_plugins,
         )
@@ -1384,7 +1419,7 @@ def run_docker_arm(
         if resolved_agy is not None:
             docker_cmd.extend(["-v", f"{resolved_agy}:/usr/local/bin/agy:ro"])
         if resolved_codex is not None:
-            docker_cmd.extend(["-v", f"{resolved_codex}:/usr/local/bin/codex:ro"])
+            docker_cmd.extend(_codex_binary_mounts(resolved_codex))
         if resolved_memory_dir is not None:
             docker_cmd.extend(["-v", f"{resolved_memory_dir}:/bench/memory:ro"])
 
@@ -1439,9 +1474,9 @@ def run_docker_arm(
                 else ""
             )
             exec_cmd = (
-                f"codex exec --json -C {shlex.quote(container_repo)} -s workspace-write "
+                f"codex exec --json -C {shlex.quote(container_repo)} -s {shlex.quote(codex_sandbox)} "
                 f"-m {shlex.quote(resolved_model)} {effort_arg}"
-                f'-o /bench-home/codex_last_message.md "$(cat /bench-stage/prompt.md)"'
+                f'-o /bench-home/codex_last_message.md "$(cat /bench-stage/prompt.md)" < /dev/null'
             )
         else:
             exec_cmd = (
@@ -1684,6 +1719,7 @@ def run_suite(
             host_codex_dir=arm_cdir,
             codex_account=str(arm_acct) if arm_acct else None,
             require_codex_auth=False,
+            codex_sandbox=str(merged.get("codex_sandbox", "workspace-write")),
             container_umask=container_umask if container_umask is not None else merged.get("container_umask"),
             dry_run=bool(merged.get("dry_run", False)),
         )
@@ -1741,6 +1777,12 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--codex-account", default=None, help="Named codex-account profile to stage.")
     p_run.add_argument("--codex-dir", type=Path, default=None, help="Explicit host Codex config/auth dir.")
     p_run.add_argument("--skip-codex-preflight", action="store_true", help="Skip pre-run live Codex auth check.")
+    p_run.add_argument(
+        "--codex-sandbox",
+        choices=("workspace-write", "danger-full-access"),
+        default="workspace-write",
+        help="Codex CLI sandbox mode inside the disposable Docker container.",
+    )
     p_run.add_argument(
         "--umask",
         dest="container_umask",
@@ -1828,6 +1870,7 @@ def main(argv: list[str] | None = None) -> int:
                     and args.auth_mode == "oauth-volume"
                     and (args.runner == "codex" or args.models_profile in ("zero-claude", "3-vendor"))
                 ),
+                codex_sandbox=args.codex_sandbox,
                 container_umask=args.container_umask,
                 validate_plugin=not args.no_validate,
                 dry_run=args.dry_run,

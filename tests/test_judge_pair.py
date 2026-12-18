@@ -317,7 +317,11 @@ class TestJudgePairAndBlindSuite(unittest.TestCase):
             self.assertNotIn(str(out_dir.resolve()), joined)
             self.assertNotIn("reveal_key.json", joined)
             self.assertIn("/tmp/judge-home", joined)
-            self.assertIn("agy --model gemini-4-neon-xhigh -p", joined)
+            agy_part = joined.split("cd /bench/inbox && ", 1)[1]
+            self.assertIn("agy --model gemini-4-neon-xhigh ", agy_part)
+            self.assertIn("--disable-slash-commands", agy_part)
+            self.assertIn(" -p ", agy_part)
+            self.assertLess(agy_part.index("--output-format"), agy_part.index(" -p "))
 
             saved_verdict = (out_dir / "judge_verdict.md").read_text(encoding="utf-8")
             self.assertEqual(_parse_verdict_winner(saved_verdict), "X")
@@ -704,7 +708,10 @@ class TestJudgePairAndBlindSuite(unittest.TestCase):
                     seed=2,
                 )
             self.assertEqual(res_agy_claude["model"], "claude-opus-5-5-high")
-            self.assertIn("agy --model claude-opus-5-5-high -p", " ".join(agy_docker_cmds[0]))
+            claude_agy_part = " ".join(agy_docker_cmds[0]).split("cd /bench/inbox && ", 1)[1]
+            self.assertIn("agy --model claude-opus-5-5-high ", claude_agy_part)
+            self.assertIn(" -p ", claude_agy_part)
+            self.assertLess(claude_agy_part.index("--output-format"), claude_agy_part.index(" -p "))
 
             # 4. skip_judge=True exports blind packet without calling subprocess
             skip_res = judge_pair(

@@ -320,9 +320,6 @@ def _run_agy_docker_judge(
         "agy",
         "--model",
         model,
-        "-p",
-        "--mode",
-        "plan",
         "--output-format",
         "text",
         "--disable-slash-commands",
@@ -331,7 +328,7 @@ def _run_agy_docker_judge(
     ]
     if effort:
         agy_cmd.extend(["--effort", effort])
-    agy_cmd.append(judge_prompt)
+    agy_cmd.extend(["-p", judge_prompt])
 
     pre_steps = [
         "mkdir -p -m 0700 /tmp/judge-home/.gemini/antigravity-cli /tmp/judge-home/.gemini/config",

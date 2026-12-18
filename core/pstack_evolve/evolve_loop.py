@@ -1722,10 +1722,10 @@ def _run_vendor_prompt(vendor: str, prompt: str, *, json_output: bool = False) -
             text = last_msg.read_text(encoding="utf-8") if last_msg.is_file() else proc.stdout
             return text, tokens, elapsed
 
-    cmd = [cli, "-p"]
+    cmd = [cli]
     if json_output:
         cmd.extend(["--output-format", "json"])
-    cmd.append(prompt)
+    cmd.extend(["-p", prompt])
     proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
     elapsed = round(time.monotonic() - t0, 3)
     if proc.returncode != 0:
