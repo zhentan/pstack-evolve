@@ -112,7 +112,20 @@ python3 benchmarks/judge_pair.py \
 python3 benchmarks/summarize_suite.py --pair-dir <pair1> --pair-dir <pair2> --out summary.md
 ```
 
-`judge_pair.py` enforces a fail-closed cross-vendor guard (refusing `--judge-vendor codex` on Codex runs) and supports `--judge-vendor gemini` (`agy-docker`) or `--judge-vendor claude` (`agy-docker` or standalone `claude`). Phase 2 Layer-3 `pstack` work for Codex is data-gated on `codex-pstack` beating both `codex-vanilla` and `codex-audit-cap` blindly without regressing holdouts or exceeding `1.25x` cost.
+`judge_pair.py` enforces a fail-closed cross-vendor guard (refusing `--judge-vendor codex` on Codex runs) and supports `--judge-vendor gemini` (`agy-docker`) or `--judge-vendor claude` (`agy-docker` or standalone `claude`).
+
+### Headline Empirical Results (`codex-3arm-pilot`)
+
+Evaluated across `pilot-01..04` (`gpt-6.2-astra:xhigh`, 12 isolated Docker runs, 12 OS-isolated `gemini-4-neon-xhigh` blind pairwise verdicts — full report and all 12 verbatim verdicts in **[`docs/results/codex-3arm-pilot/REPORT.md`](docs/results/codex-3arm-pilot/REPORT.md)**):
+
+| Arm | Blind W–L | Win Rate | Head-to-Head | Holdouts | Wall Clock | Gross (`uncached in+out`) | Uncached vs Vanilla | Audits | Unsupported Claims |
+|---|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| **`codex-audit-cap`** (`1` skill, 45 lines) | **`5–3`** | **`62.5%`** | **`3–1` vs `pstack`**, `2–2` vs `vanilla` | `71/80` (`88.8%`) | `60.3m` | `18.90M` (`366k`) | **`1.004x`** | `7` | **`0` / 8 checks** |
+| **`codex-pstack`** (`Bon99yun@bf874d1f`, `61` skills) | `4–4` | `50.0%` | `1–3` vs `audit-cap`, **`3–1` vs `vanilla`** | `72/80` (`90.0%`) | **`29.8m`** | `38.07M` (`1282k`) | `3.51x` (`5.28x` gross) | `0` | `3` / 8 checks |
+| **`codex-vanilla`** (`0` plugins) | `3–5` | `37.5%` | `2–2` vs `audit-cap`, `1–3` vs `pstack` | `71/80` (`88.8%`) | `37.7m` | `7.21M` (`365k`) | `1.00x` | `0` | `2` / 8 checks |
+
+- **Takeaway:** Thin `audit-cap` finished **#1 overall (`5–3`)** and beat 61-skill `Bon99yun/pstack-codex` **`3–1` head-to-head** with **`3.5x` fewer uncached tokens**, the tightest diff on all 4 tasks, and `0` unsupported claims across all 8 blind checks — while `codex-pstack`'s parallel subagent fan-out cut wall clock in half and swept `2–0` on the largest Rust+Python brownfield task (`pilot-03-openrayneo-remote`).
+- **Codex `0.178.0` invocation tip:** Codex `0.178.0` omits skill descriptions from `<skills_instructions>`, so invoke `$audit-cap:audit-cap` explicitly on substantial multi-file tasks.
 
 ---
 
