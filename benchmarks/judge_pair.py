@@ -326,7 +326,7 @@ def _run_agy_docker_judge(
         "--print-timeout",
         f"{int(timeout_s)}s",
     ]
-    if effort:
+    if effort and not any(model.lower().endswith(sfx) for sfx in ("-low", "-medium", "-high", "-xhigh")):
         agy_cmd.extend(["--effort", effort])
     agy_cmd.extend(["-p", judge_prompt])
 
