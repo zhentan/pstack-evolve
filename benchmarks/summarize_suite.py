@@ -280,17 +280,23 @@ def summarize_pairs(pair_dirs: Sequence[Path]) -> tuple[list[dict[str, Any]], st
                 if isinstance(parsed_l, dict):
                     launch = parsed_l
 
+            prov = sc.get("provenance") if isinstance(sc.get("provenance"), dict) else {}
+            am = prov.get("arm_manifest") if isinstance(prov.get("arm_manifest"), dict) else {}
+            runner_name = str(launch.get("runner") or am.get("runner") or "").strip().lower()
+
             cost = sc.get("cost") if isinstance(sc.get("cost"), dict) else {}
             tokens = cost.get("tokens_total") if isinstance(cost.get("tokens_total"), dict) else {}
             in_tok = int(tokens.get("input_tokens") or 0)
             cache_tok = int(tokens.get("cache_read_tokens") or 0)
             out_tok = int(tokens.get("output_tokens") or 0)
-            gross_tokens = in_tok + cache_tok + out_tok
-            in_out_tokens = in_tok + out_tok
+            if runner_name == "codex" and cache_tok <= in_tok:
+                gross_tokens = in_tok + out_tok
+                in_out_tokens = (in_tok - cache_tok) + out_tok
+            else:
+                gross_tokens = in_tok + cache_tok + out_tok
+                in_out_tokens = in_tok + out_tok
             tbm = cost.get("tokens_by_model") if isinstance(cost.get("tokens_by_model"), dict) else {}
 
-            prov = sc.get("provenance") if isinstance(sc.get("provenance"), dict) else {}
-            am = prov.get("arm_manifest") if isinstance(prov.get("arm_manifest"), dict) else {}
             git_sha, rule_bytes, skill_bytes = _extract_manifest_meta(am, prov)
 
             proc = sc.get("process") if isinstance(sc.get("process"), dict) else {}
