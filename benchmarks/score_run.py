@@ -1025,7 +1025,7 @@ def parse_codex_rollout_metrics(
                                 "transcript": session_id,
                                 "command": _truncate_command(cmd_str, 4000),
                                 "exit_code": exit_code,
-                                "output_summary": _extract_summary_lines(agg_out),
+                                "output_summary": _extract_output_summary(cmd_str, agg_out, path),
                             }
                         )
                 continue

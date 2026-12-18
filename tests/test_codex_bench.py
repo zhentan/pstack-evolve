@@ -1421,6 +1421,36 @@ class TestCodexBench(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=f"Should reject task_dir={bad_rel!r}"):
                     resolve_task_dir(bad_rel, tasks_dir=tasks_root)
 
+    def test_codex_rollout_command_execution_event_extracts_audit_and_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            rollout = root / "rollout-2026-12-18T10-00-00-cmd.jsonl"
+            records = [
+                {"timestamp": "2026-12-18T10:00:00Z", "type": "session_meta", "payload": {"id": "s-cmd", "cwd": "/bench/run-1"}},
+                {"timestamp": "2026-12-18T10:00:01Z", "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Implement feature"}]}},
+                {
+                    "timestamp": "2026-12-18T10:00:02Z",
+                    "type": "event_msg",
+                    "payload": {
+                        "type": "item_completed",
+                        "item": {
+                            "type": "CommandExecution",
+                            "command": ["/bin/bash", "-lc", "cat /bench-home/.codex/plugins/cache/pstack-evolve/audit-cap/0.1.0/skills/audit-cap/SKILL.md && agy --model gemini-4-neon-xhigh -p 'Audit diff'"],
+                            "exit_code": 0,
+                            "aggregated_output": "Ran 10 tests in 0.1s\nOK\n",
+                        },
+                    },
+                },
+            ]
+            rollout.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+            parsed = parse_codex_rollout_metrics([rollout], root_path=rollout)
+            self.assertEqual(parsed["natural_activations"]["audit-cap"], 1)
+            self.assertEqual(parsed["natural_activations"]["agy-print"], 1)
+            self.assertEqual(parsed["audit_rounds_detected"], 1)
+            self.assertEqual(len(parsed["verification_commands"]), 1)
+            self.assertEqual(parsed["verification_commands"][0]["exit_code"], 0)
+            self.assertTrue(any("Ran 10 tests" in s for s in parsed["verification_commands"][0]["output_summary"]))
+
 
 if __name__ == "__main__":
     unittest.main()
