@@ -32,9 +32,11 @@ from core.pstack_evolve.adapters import (
 )
 from core.pstack_evolve.adapters._common import resolve_home
 from core.pstack_evolve.pointer import (
+    DEFAULT_CODEX_MAX_THREADS,
     atomic_write_text,
     ensure_dir_nofollow,
     reject_symlink_chain,
+    validate_codex_max_threads,
 )
 from scripts.build_plugins import build_plugins
 
@@ -674,6 +676,8 @@ def install_plugins(
     bin_dir: Path | None = None,
     write_pointer: bool = False,
     write_schedule: bool = False,
+    enable_auto_swarm: bool = False,
+    codex_max_threads: int | None = None,
     schedule_harness: str | None = None,
     memory_dir: Path | None = None,
     projects_root: Path | None = None,
@@ -706,6 +710,17 @@ def install_plugins(
         raise ValueError(
             "write_pointer and write_schedule require 'evolve' in plugins "
             "(audit-cap intentionally adds zero global rule or scheduler bloat)."
+        )
+
+    if codex_max_threads is not None and not enable_auto_swarm:
+        raise ValueError("codex_max_threads requires enable_auto_swarm=True (--enable-auto-swarm).")
+    if enable_auto_swarm:
+        if "codex" not in target_harnesses:
+            raise ValueError("--enable-auto-swarm requires 'codex' in target harnesses.")
+        if "audit-cap" not in target_plugins:
+            raise ValueError("--enable-auto-swarm requires 'audit-cap' in target plugins.")
+        validate_codex_max_threads(
+            codex_max_threads if codex_max_threads is not None else DEFAULT_CODEX_MAX_THREADS
         )
 
     sched_harness: str | None = None
@@ -850,6 +865,20 @@ def install_plugins(
             "marketplace": mkt_resp,
             "plugins": codex_installed,
         }
+        if enable_auto_swarm:
+            effective_threads = (
+                codex_max_threads if codex_max_threads is not None else DEFAULT_CODEX_MAX_THREADS
+            )
+            result["codex_auto_orchestration"] = CodexAdapter().install_auto_orchestration(
+                max_threads=effective_threads,
+                update_config=True,
+                env=active_env,
+                home=home_dir,
+                codex_home=resolved_codex_home,
+                codex_account=codex_account,
+                codex_account_bin=codex_account_bin,
+                agents_path=agents_path,
+            )
 
     # Resolve bundled cli.py path per harness for shim and/or schedules.
     def _resolve_cli_target(*preferred_dirs: Path | None) -> Path:
@@ -976,6 +1005,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bin-dir", type=Path, default=None)
     parser.add_argument("--write-pointer", action="store_true")
     parser.add_argument("--write-schedule", action="store_true")
+    parser.add_argument(
+        "--enable-auto-swarm",
+        action="store_true",
+        help="Opt-in: write bounded adaptive-swarm + auto audit-cap block (<=700 B) into Codex AGENTS.md and cap [agents].max_concurrent_threads_per_session in config.toml.",
+    )
+    parser.add_argument(
+        "--codex-max-threads",
+        type=int,
+        default=None,
+        help="Concurrent subagent cap (1..32, default 6) when --enable-auto-swarm is passed.",
+    )
     parser.add_argument("--schedule-harness", choices=("antigravity", "codex"), default=None)
     parser.add_argument("--memory-dir", type=Path, default=None)
     parser.add_argument("--projects-root", type=Path, default=None)
@@ -1007,6 +1047,8 @@ def main(argv: list[str] | None = None) -> int:
             bin_dir=args.bin_dir,
             write_pointer=args.write_pointer,
             write_schedule=args.write_schedule,
+            enable_auto_swarm=args.enable_auto_swarm,
+            codex_max_threads=args.codex_max_threads,
             schedule_harness=args.schedule_harness,
             memory_dir=args.memory_dir,
             projects_root=args.projects_root,

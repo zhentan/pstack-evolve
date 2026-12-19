@@ -12,6 +12,10 @@ from typing import Any
 POINTER_MAX_BYTES = 500
 MARKER_BEGIN = "<!-- BEGIN pstack-evolve-memory -->"
 MARKER_END = "<!-- END pstack-evolve-memory -->"
+CODEX_AUTO_MAX_BYTES = 700
+CODEX_AUTO_MARKER_BEGIN = "<!-- BEGIN pstack-evolve-codex-auto -->"
+CODEX_AUTO_MARKER_END = "<!-- END pstack-evolve-codex-auto -->"
+DEFAULT_CODEX_MAX_THREADS = 6
 _STANDALONE_FRONTMATTER = "---\ntrigger: always_on\n---\n"
 _BODY_LINE_OVERHEAD = 10
 
@@ -232,42 +236,47 @@ def _read_existing_text_nofollow(dest: Path) -> tuple[str | None, int | None]:
         raise ValueError(f"target file is not valid UTF-8: {dest}") from exc
 
 
-def upsert_marked_pointer(path: Path, memory_dir: Path) -> dict[str, Any]:
-    """Insert or replace the bounded marker block in AGENTS.md without clobbering surrounding prose."""
+def _upsert_marked_block(
+    path: Path,
+    *,
+    marker_begin: str,
+    marker_end: str,
+    marker_label: str,
+    body: str,
+    max_bytes: int,
+) -> dict[str, Any]:
+    """Insert or replace a bounded marker block without clobbering surrounding prose."""
     dest = _normalize_path(path)
-    mem_abs = _normalize_path(memory_dir)
-    body = render_pointer_body(mem_abs)
-
     existing_text, existing_mode = _read_existing_text_nofollow(dest)
     eol = "\r\n" if (existing_text is not None and "\r\n" in existing_text) else "\n"
     body_norm = body.replace("\r\n", "\n").replace("\n", eol)
-    block = f"{MARKER_BEGIN}{eol}{body_norm}{MARKER_END}"
+    block = f"{marker_begin}{eol}{body_norm}{marker_end}"
     block_bytes = len(block.encode("utf-8"))
-    if block_bytes > POINTER_MAX_BYTES:
+    if block_bytes > max_bytes:
         raise ValueError(
-            f"marker block exceeds {POINTER_MAX_BYTES} bytes ({block_bytes} B)"
+            f"marker block exceeds {max_bytes} bytes ({block_bytes} B)"
         )
 
     if existing_text is None:
         new_text = block + eol
         action = "created"
     else:
-        begin_count = existing_text.count(MARKER_BEGIN)
-        end_count = existing_text.count(MARKER_END)
+        begin_count = existing_text.count(marker_begin)
+        end_count = existing_text.count(marker_end)
         if begin_count != end_count or begin_count > 1:
             raise ValueError(
-                f"malformed pstack-evolve-memory markers in {dest}: "
+                f"malformed {marker_label} markers in {dest}: "
                 f"begin={begin_count}, end={end_count}"
             )
         if begin_count == 1:
-            begin_idx = existing_text.index(MARKER_BEGIN)
-            end_idx = existing_text.index(MARKER_END)
+            begin_idx = existing_text.index(marker_begin)
+            end_idx = existing_text.index(marker_end)
             if end_idx < begin_idx:
                 raise ValueError(
-                    f"malformed pstack-evolve-memory markers in {dest}: END precedes BEGIN"
+                    f"malformed {marker_label} markers in {dest}: END precedes BEGIN"
                 )
             before = existing_text[:begin_idx]
-            after = existing_text[end_idx + len(MARKER_END) :]
+            after = existing_text[end_idx + len(marker_end) :]
             new_text = before + block + (after if after else eol)
             action = "unchanged" if new_text == existing_text else "updated"
         elif existing_text == "":
@@ -289,9 +298,77 @@ def upsert_marked_pointer(path: Path, memory_dir: Path) -> dict[str, Any]:
 
     return {
         "path": str(dest),
-        "memory_dir": str(mem_abs),
         "action": action,
         "changed": changed,
         "block_bytes": block_bytes,
         "total_bytes": len(new_text.encode("utf-8")),
     }
+
+
+def upsert_marked_pointer(path: Path, memory_dir: Path) -> dict[str, Any]:
+    """Insert or replace the bounded marker block in AGENTS.md without clobbering surrounding prose."""
+    mem_abs = _normalize_path(memory_dir)
+    body = render_pointer_body(mem_abs)
+    res = _upsert_marked_block(
+        path,
+        marker_begin=MARKER_BEGIN,
+        marker_end=MARKER_END,
+        marker_label="pstack-evolve-memory",
+        body=body,
+        max_bytes=POINTER_MAX_BYTES,
+    )
+    res["memory_dir"] = str(mem_abs)
+    return res
+
+
+def validate_codex_max_threads(max_threads: int) -> int:
+    if isinstance(max_threads, bool) or not isinstance(max_threads, int) or not (1 <= max_threads <= 32):
+        raise ValueError(f"max_threads must be an integer between 1 and 32, got {max_threads!r}")
+    return max_threads
+
+
+def render_codex_auto_body(max_threads: int = DEFAULT_CODEX_MAX_THREADS) -> str:
+    """Render concise Codex adaptive-swarm + auto audit-cap orchestration body (<=700 B with markers)."""
+    cap = validate_codex_max_threads(max_threads)
+    span = "1" if cap == 1 else f"2-{cap}"
+    body = (
+        "# Adaptive Swarm & Audit-Cap (pstack-evolve)\n"
+        f"- **Subagents:** Default to single-agent on small, single-package, or coupled edits. "
+        f"Proactively spawn {span} subagents without asking ONLY for large multi-subsystem work "
+        "(>=2 packages/languages/platforms or >=8 disjoint files across independent modules). "
+        "Never split coupled internals; assign disjoint files, integrate, and run full live tests yourself.\n"
+        "- **Audit-Cap:** On substantial multi-file changes (skip trivial edits), read and run "
+        "`audit-cap:audit-cap`: <=2 cross-vendor read-only audit rounds, live tests on stdin, "
+        "Loop-Exit Arbiter, `Not verified`/`Residue`.\n"
+    )
+    block = f"{CODEX_AUTO_MARKER_BEGIN}\n{body}{CODEX_AUTO_MARKER_END}"
+    block_bytes = len(block.encode("utf-8"))
+    if block_bytes > CODEX_AUTO_MAX_BYTES:
+        raise ValueError(f"codex-auto block exceeds {CODEX_AUTO_MAX_BYTES} bytes ({block_bytes} B)")
+    return body
+
+
+def render_codex_auto_block(max_threads: int = DEFAULT_CODEX_MAX_THREADS) -> str:
+    """Render full marked Codex adaptive-swarm + auto audit-cap block."""
+    body = render_codex_auto_body(max_threads=max_threads)
+    return f"{CODEX_AUTO_MARKER_BEGIN}\n{body}{CODEX_AUTO_MARKER_END}"
+
+
+def upsert_marked_codex_auto(
+    path: Path,
+    *,
+    max_threads: int = DEFAULT_CODEX_MAX_THREADS,
+) -> dict[str, Any]:
+    """Insert or replace the bounded adaptive-swarm + audit-cap block in Codex AGENTS.md."""
+    cap = validate_codex_max_threads(max_threads)
+    body = render_codex_auto_body(max_threads=cap)
+    res = _upsert_marked_block(
+        path,
+        marker_begin=CODEX_AUTO_MARKER_BEGIN,
+        marker_end=CODEX_AUTO_MARKER_END,
+        marker_label="pstack-evolve-codex-auto",
+        body=body,
+        max_bytes=CODEX_AUTO_MAX_BYTES,
+    )
+    res["max_threads"] = cap
+    return res

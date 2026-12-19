@@ -690,6 +690,67 @@ class TestAdapters(unittest.TestCase):
             self.assertTrue(claude_batch.partial_discovery)
             self.assertTrue(any("Phase 2" in w for w in claude_batch.warnings))
 
+    def test_codex_auto_orchestration_upserts_agents_md_and_config_toml_safely(self) -> None:
+        from core.pstack_evolve.adapters.codex import _extract_user_texts, upsert_codex_agents_max_threads
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            codex_home = root / "codex_home"
+            codex_home.mkdir()
+            cfg = codex_home / "config.toml"
+            cfg.write_text(
+                'model = "gpt-6.2-astra"\n\n# Existing comment\n[plugins."audit-cap@pstack-evolve"]\nenabled = true\n',
+                encoding="utf-8",
+            )
+            cfg.chmod(0o640)
+
+            res1 = CodexAdapter().install_auto_orchestration(
+                max_threads=6,
+                codex_home=codex_home,
+                env={},
+                home=root,
+            )
+            self.assertTrue(res1["agents_changed"])
+            self.assertTrue(res1["config_changed"])
+            self.assertEqual(res1["max_threads"], 6)
+            self.assertLessEqual(res1["agents_bytes"], 700)
+            self.assertEqual(os.stat(cfg).st_mode & 0o777, 0o640)
+            cfg_txt = cfg.read_text(encoding="utf-8")
+            self.assertIn("# Existing comment", cfg_txt)
+            self.assertIn('[plugins."audit-cap@pstack-evolve"]', cfg_txt)
+            self.assertIn("[agents]\nmax_concurrent_threads_per_session = 6\n", cfg_txt)
+
+            # Idempotent re-run & update in place
+            res2 = CodexAdapter().install_auto_orchestration(
+                max_threads=6,
+                codex_home=codex_home,
+                env={},
+                home=root,
+            )
+            self.assertFalse(res2["agents_changed"])
+            self.assertFalse(res2["config_changed"])
+
+            res3 = upsert_codex_agents_max_threads(cfg, max_threads=8)
+            self.assertTrue(res3["changed"])
+            updated_cfg = cfg.read_text(encoding="utf-8")
+            self.assertIn("max_concurrent_threads_per_session = 8", updated_cfg)
+            self.assertEqual(updated_cfg.count("[agents]"), 1)
+
+            # Symlink refusal
+            link_cfg = root / "link.toml"
+            link_cfg.symlink_to(cfg)
+            with self.assertRaises(ValueError):
+                upsert_codex_agents_max_threads(link_cfg, max_threads=6)
+
+            # Global AGENTS.md boilerplate injected by Codex 0.179+ is filtered out of user messages
+            filtered = _extract_user_texts(
+                [
+                    {"type": "input_text", "text": "# AGENTS.md instructions\n\n<INSTRUCTIONS>\n..."},
+                    {"type": "input_text", "text": "Fix the bug in app.py"},
+                ]
+            )
+            self.assertEqual(filtered, ["Fix the bug in app.py"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,12 +7,22 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
-from ..pointer import POINTER_MAX_BYTES, atomic_write_text, reject_symlink_chain, upsert_marked_pointer
+from ..pointer import (
+    CODEX_AUTO_MAX_BYTES,
+    DEFAULT_CODEX_MAX_THREADS,
+    POINTER_MAX_BYTES,
+    atomic_write_text,
+    reject_symlink_chain,
+    upsert_marked_codex_auto,
+    upsert_marked_pointer,
+    validate_codex_max_threads,
+)
 from ..redact import redact_secrets
 from ._common import (
     DENIAL_RE,
@@ -60,7 +70,11 @@ _USER_BOILERPLATE_PREFIXES = (
     "<skills_instructions>",
     "<INSTRUCTIONS>",
     "<turn_aborted>",
-    "# AGENTS.md instructions for ",
+    "# AGENTS.md instructions",
+)
+_TOML_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(?:#.*)?$")
+_TOML_AGENTS_MAX_THREADS_RE = re.compile(
+    r"^(\s*max_concurrent_threads_per_session\s*=\s*)([^#\r\n]*)(.*)$"
 )
 _DOW_MAP = {
     "0": "Sun",
@@ -650,6 +664,124 @@ def _parse_codex_rollout(
     )
 
 
+def _validate_toml_agents_max_threads(content: str, expected: int) -> None:
+    """Validate rendered TOML parses cleanly and sets agents.max_concurrent_threads_per_session."""
+    try:
+        import tomllib  # type: ignore[import-not-found]
+    except ImportError:
+        return
+    try:
+        parsed = tomllib.loads(content)
+    except Exception as exc:
+        raise ValueError(f"Refusing to write invalid Codex config.toml: {exc}") from exc
+    agents = parsed.get("agents")
+    if not isinstance(agents, dict) or agents.get("max_concurrent_threads_per_session") != expected:
+        raise ValueError(
+            "Rendered Codex config.toml did not parse expected agents.max_concurrent_threads_per_session"
+        )
+
+
+def upsert_codex_agents_max_threads(
+    config_path: Path,
+    max_threads: int = DEFAULT_CODEX_MAX_THREADS,
+) -> dict[str, Any]:
+    """Non-destructively upsert [agents].max_concurrent_threads_per_session in Codex config.toml."""
+    cap = validate_codex_max_threads(max_threads)
+    dest = reject_symlink_chain(config_path)
+
+    existing_text: str | None = None
+    existing_mode: int | None = None
+    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
+    o_nonblock = getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(dest, os.O_RDONLY | o_nofollow | o_nonblock)
+    except FileNotFoundError:
+        fd = None
+    except OSError as exc:
+        raise ValueError(f"Refusing unreadable or symlinked Codex config.toml: {dest}") from exc
+    if fd is not None:
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                raise ValueError(f"Refusing non-regular Codex config.toml: {dest}")
+            existing_mode = stat.S_IMODE(st.st_mode)
+            chunks: list[bytes] = []
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            raw_bytes = b"".join(chunks)
+        finally:
+            os.close(fd)
+        try:
+            existing_text = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"Codex config.toml is not valid UTF-8: {dest}") from exc
+
+    eol = "\r\n" if (existing_text is not None and "\r\n" in existing_text) else "\n"
+    setting_line = f"max_concurrent_threads_per_session = {cap}"
+
+    if existing_text is None or existing_text == "":
+        new_text = f"[agents]{eol}{setting_line}{eol}"
+        action = "created" if existing_text is None else "updated"
+    else:
+        lines = existing_text.replace("\r\n", "\n").split("\n")
+        had_trailing_nl = existing_text.endswith(("\n", "\r\n"))
+        if had_trailing_nl and lines and lines[-1] == "":
+            lines = lines[:-1]
+
+        agents_header_idx: int | None = None
+        section_end_idx = len(lines)
+        for idx, line in enumerate(lines):
+            m = _TOML_SECTION_RE.match(line)
+            if not m:
+                continue
+            sec_name = m.group(1).strip()
+            if agents_header_idx is None:
+                if sec_name == "agents":
+                    agents_header_idx = idx
+            else:
+                section_end_idx = idx
+                break
+
+        if agents_header_idx is None:
+            out_lines = list(lines)
+            if out_lines and out_lines[-1].strip() != "":
+                out_lines.append("")
+            out_lines.extend(["[agents]", setting_line])
+            action = "appended"
+        else:
+            out_lines = list(lines)
+            replaced = False
+            for idx in range(agents_header_idx + 1, section_end_idx):
+                m_key = _TOML_AGENTS_MAX_THREADS_RE.match(out_lines[idx])
+                if m_key:
+                    suffix = m_key.group(3)
+                    out_lines[idx] = f"{m_key.group(1)}{cap}{suffix}"
+                    replaced = True
+                    break
+            if not replaced:
+                out_lines.insert(agents_header_idx + 1, setting_line)
+            action = "updated"
+
+        new_text = eol.join(out_lines) + eol
+        if new_text == existing_text:
+            action = "unchanged"
+
+    _validate_toml_agents_max_threads(new_text, cap)
+    changed = existing_text is None or new_text != existing_text
+    if changed:
+        atomic_write_text(dest, new_text, mode=existing_mode if existing_mode is not None else 0o600)
+
+    return {
+        "path": str(dest),
+        "max_threads": cap,
+        "action": action,
+        "changed": changed,
+    }
+
+
 class CodexAdapter:
     """HarnessAdapter for OpenAI Codex CLI ($CODEX_HOME, AGENTS.md, rollouts, systemd/cron)."""
 
@@ -708,6 +840,74 @@ class CodexAdapter:
             bytes=block_bytes,
             changed=bool(res["changed"]),
         )
+
+    def install_auto_orchestration(
+        self,
+        *,
+        max_threads: int = DEFAULT_CODEX_MAX_THREADS,
+        update_config: bool = True,
+        env: Mapping[str, str] | None = None,
+        home: Path | None = None,
+        codex_home: Path | None = None,
+        codex_account: str | None = None,
+        codex_account_bin: Path | None = None,
+        agents_path: Path | None = None,
+        config_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """Install opt-in bounded adaptive-swarm + auto audit-cap orchestration into Codex."""
+        cap = validate_codex_max_threads(max_threads)
+        active_env = os.environ if env is None else env
+        home_dir = resolve_home(home, active_env)
+
+        resolved: Path | None = None
+        if agents_path is None or (update_config and config_path is None):
+            resolved, _ = resolve_codex_home(
+                explicit_dir=codex_home,
+                codex_account=codex_account,
+                env=active_env,
+                home=home_dir,
+                codex_account_bin=codex_account_bin,
+            )
+            if resolved is None:
+                env_codex = active_env.get("CODEX_HOME", "").strip()
+                resolved = (
+                    Path(os.path.abspath(os.path.expanduser(env_codex)))
+                    if env_codex
+                    else (home_dir / ".codex")
+                )
+
+        if agents_path is not None:
+            agents_target = Path(os.path.abspath(os.path.expanduser(agents_path)))
+        else:
+            assert resolved is not None
+            agents_target = resolved / "AGENTS.md"
+
+        agents_res = upsert_marked_codex_auto(agents_target, max_threads=cap)
+        if int(agents_res["block_bytes"]) > CODEX_AUTO_MAX_BYTES:
+            raise ValueError(f"Codex auto block exceeds {CODEX_AUTO_MAX_BYTES} B")
+
+        out: dict[str, Any] = {
+            "harness": self.name,
+            "agents_path": str(agents_res["path"]),
+            "agents_bytes": int(agents_res["block_bytes"]),
+            "agents_changed": bool(agents_res["changed"]),
+            "agents_action": str(agents_res["action"]),
+            "max_threads": cap,
+            "config_path": None,
+            "config_changed": False,
+            "config_action": "skipped",
+        }
+        if update_config:
+            if config_path is not None:
+                cfg_target = Path(os.path.abspath(os.path.expanduser(config_path)))
+            else:
+                assert resolved is not None
+                cfg_target = resolved / "config.toml"
+            cfg_res = upsert_codex_agents_max_threads(cfg_target, max_threads=cap)
+            out["config_path"] = str(cfg_res["path"])
+            out["config_changed"] = bool(cfg_res["changed"])
+            out["config_action"] = str(cfg_res["action"])
+        return out
 
     def install_schedule(
         self,

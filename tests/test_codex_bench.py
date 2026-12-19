@@ -1451,6 +1451,89 @@ class TestCodexBench(unittest.TestCase):
             self.assertEqual(parsed["verification_commands"][0]["exit_code"], 0)
             self.assertTrue(any("Ran 10 tests" in s for s in parsed["verification_commands"][0]["output_summary"]))
 
+    def test_codex_auto_orchestration_stages_agents_md_and_max_threads_in_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            tasks_root = root / "tasks"
+            task_dir = _create_mock_task(tasks_root, "pilot-00-mock")
+            out_dir = root / "out"
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            fake_codex = fake_bin / "codex"
+            fake_codex.write_text("#!/usr/bin/env sh\nexit 0\n", encoding="utf-8")
+            fake_codex.chmod(0o755)
+            fake_agy = fake_bin / "agy"
+            fake_agy.write_text("#!/usr/bin/env sh\nexit 0\n", encoding="utf-8")
+            fake_agy.chmod(0o755)
+            fake_codex_dir = root / "host_codex"
+            fake_codex_dir.mkdir()
+            (fake_codex_dir / "auth.json").write_text('{"tokens":{}}\n', encoding="utf-8")
+
+            meta = run_docker_arm(
+                runner="codex",
+                task_dir=task_dir,
+                arm_label="codex-auto",
+                run_id="test-codex-auto-1",
+                out_dir=out_dir,
+                title="Bench codex-auto pilot-00-mock — Run 4",
+                codex_plugin_dirs=[REPO_ROOT / "plugins" / "audit-cap"],
+                codex_auto_orchestration=True,
+                codex_max_threads=6,
+                codex_bin=fake_codex,
+                agy_bin=fake_agy,
+                host_codex_dir=fake_codex_dir,
+                dry_run=True,
+            )
+            self.assertEqual(meta["arm"], "codex-auto")
+            staged = Path(meta["staged_codex_dir"])
+            agents_md = staged / "AGENTS.md"
+            config_toml = staged / "config.toml"
+            self.assertTrue(agents_md.is_file())
+            self.assertFalse((staged / "auth.json").exists())
+            agents_txt = agents_md.read_text(encoding="utf-8")
+            self.assertIn("BEGIN pstack-evolve-codex-auto", agents_txt)
+            self.assertIn("2-6 subagents", agents_txt)
+            self.assertIn("Default to single-agent", agents_txt)
+            self.assertIn("audit-cap:audit-cap", agents_txt)
+            cfg_txt = config_toml.read_text(encoding="utf-8")
+            self.assertIn("[agents]\nmax_concurrent_threads_per_session = 6", cfg_txt)
+            manifest = json.loads((out_dir / "arm-manifest.json").read_text(encoding="utf-8"))
+            self.assertTrue(manifest["codex_auto_orchestration"])
+            self.assertEqual(manifest["codex_max_threads"], 6)
+            self.assertEqual(manifest["codex_agents_md_bytes"], len(agents_txt.encode("utf-8")))
+            self.assertEqual(manifest["always_on_rule_bytes"], len(agents_txt.encode("utf-8")))
+
+            # Reject conflicting arguments and invalid max_threads
+            with self.assertRaises(ValueError):
+                run_docker_arm(
+                    runner="codex",
+                    task_dir=task_dir,
+                    arm_label="codex-auto",
+                    run_id="test-codex-auto-bad",
+                    out_dir=root / "out-bad",
+                    title="Bench codex-auto pilot-00-mock — Run 5",
+                    codex_auto_orchestration=True,
+                    codex_agents_md="# custom\n",
+                    codex_bin=fake_codex,
+                    agy_bin=fake_agy,
+                    host_codex_dir=fake_codex_dir,
+                    dry_run=True,
+                )
+            with self.assertRaises(ValueError):
+                run_docker_arm(
+                    runner="codex",
+                    task_dir=task_dir,
+                    arm_label="codex-auto",
+                    run_id="test-codex-auto-bool",
+                    out_dir=root / "out-bool",
+                    title="Bench codex-auto pilot-00-mock — Run 6",
+                    codex_max_threads=True,  # type: ignore[arg-type]
+                    codex_bin=fake_codex,
+                    agy_bin=fake_agy,
+                    host_codex_dir=fake_codex_dir,
+                    dry_run=True,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

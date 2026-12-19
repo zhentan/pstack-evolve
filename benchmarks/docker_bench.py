@@ -48,6 +48,11 @@ from benchmarks.lib.common import (
 )
 from benchmarks.score_run import score_run
 from core.pstack_evolve.adapters.codex import resolve_codex_home
+from core.pstack_evolve.pointer import (
+    DEFAULT_CODEX_MAX_THREADS,
+    render_codex_auto_block,
+    validate_codex_max_threads,
+)
 
 DEFAULT_IMAGE = "agy-pstack-bench:latest"
 DEFAULT_AUTH_VOLUME = "agy-bench-auth"
@@ -144,10 +149,14 @@ def build_container_codex_config(
     container_repo: str | None = None,
     marketplaces: Mapping[str, str] | None = None,
     enabled_plugins: Sequence[str] = (),
+    max_threads: int | None = None,
 ) -> str:
     """Render an isolated Codex config.toml with network-enabled sandbox and trusted workspace."""
     if sandbox_mode not in ("workspace-write", "danger-full-access", "read-only"):
         raise ValueError(f"Unsupported codex sandbox_mode: {sandbox_mode!r}")
+    if max_threads is not None:
+        if isinstance(max_threads, bool) or not isinstance(max_threads, int) or not (1 <= max_threads <= 128):
+            raise ValueError(f"Unsupported codex max_threads: {max_threads!r} (expected int in 1..128)")
     lines = ['cli_auth_credentials_store = "file"']
     if auth_mode == "oauth-volume":
         lines.append('forced_login_method = "chatgpt"')
@@ -163,6 +172,14 @@ def build_container_codex_config(
             "network_access = true",
         ]
     )
+    if max_threads is not None:
+        lines.extend(
+            [
+                "",
+                "[agents]",
+                f"max_concurrent_threads_per_session = {max_threads}",
+            ]
+        )
     if container_repo:
         lines.extend(
             [
@@ -1192,6 +1209,10 @@ def run_docker_arm(
     codex_account_bin: Path | None = None,
     require_codex_auth: bool = False,
     codex_sandbox: str = "workspace-write",
+    codex_auto_orchestration: bool = False,
+    codex_max_threads: int | None = None,
+    codex_agents_md: str | None = None,
+    codex_agents_md_file: Path | None = None,
     strip_prompt_slash_prefix: bool = False,
     prompt_prefix: str = "",
     container_umask: str | int | None = None,
@@ -1220,6 +1241,37 @@ def run_docker_arm(
         raise ValueError(
             f"Unsupported codex_sandbox {codex_sandbox!r}; expected 'workspace-write' or 'danger-full-access'"
         )
+    if codex_agents_md is not None and codex_agents_md_file is not None:
+        raise ValueError("Pass at most one of codex_agents_md and codex_agents_md_file")
+    if codex_auto_orchestration and (codex_agents_md is not None or codex_agents_md_file is not None):
+        raise ValueError("Cannot combine codex_auto_orchestration with explicit codex_agents_md/codex_agents_md_file")
+    effective_codex_max_threads: int | None = codex_max_threads
+    if codex_auto_orchestration and effective_codex_max_threads is None:
+        effective_codex_max_threads = DEFAULT_CODEX_MAX_THREADS
+    if codex_auto_orchestration and effective_codex_max_threads is not None:
+        validate_codex_max_threads(effective_codex_max_threads)
+    elif effective_codex_max_threads is not None:
+        if (
+            isinstance(effective_codex_max_threads, bool)
+            or not isinstance(effective_codex_max_threads, int)
+            or not (1 <= effective_codex_max_threads <= 128)
+        ):
+            raise ValueError(
+                f"Unsupported codex_max_threads {effective_codex_max_threads!r} (expected int in 1..128)"
+            )
+
+    staged_codex_agents_text: str | None = None
+    if runner_norm == "codex":
+        if codex_auto_orchestration:
+            assert effective_codex_max_threads is not None
+            staged_codex_agents_text = render_codex_auto_block(max_threads=effective_codex_max_threads) + "\n"
+        elif codex_agents_md is not None:
+            staged_codex_agents_text = codex_agents_md
+        elif codex_agents_md_file is not None:
+            raw_af = Path(os.path.expanduser(str(codex_agents_md_file)))
+            if raw_af.is_symlink() or not raw_af.is_file():
+                raise ValueError(f"Invalid or symlinked codex_agents_md_file: {codex_agents_md_file}")
+            staged_codex_agents_text = raw_af.read_text(encoding="utf-8")
     resolved_umask = resolve_container_umask(container_umask)
     resolved_model = model or (DEFAULT_CODEX_MODEL if runner_norm == "codex" else DEFAULT_AGY_MODEL)
 
@@ -1355,10 +1407,18 @@ def run_docker_arm(
             container_repo=container_repo,
             marketplaces=codex_marketplaces,
             enabled_plugins=enabled_codex_plugins,
+            max_threads=effective_codex_max_threads if runner_norm == "codex" else None,
         )
         cfg_dst = codex_stage_dir / "config.toml"
         cfg_dst.write_text(codex_cfg_text, encoding="utf-8")
         os.chmod(cfg_dst, 0o600)
+
+        codex_agents_md_bytes = 0
+        if staged_codex_agents_text is not None:
+            agents_dst = codex_stage_dir / "AGENTS.md"
+            agents_dst.write_text(staged_codex_agents_text, encoding="utf-8")
+            os.chmod(agents_dst, 0o600)
+            codex_agents_md_bytes = len(staged_codex_agents_text.encode("utf-8"))
 
         # Persist credential-free staged Codex tree for auditability before adding auth.json to stage_root.
         if runner_norm == "codex":
@@ -1383,6 +1443,11 @@ def run_docker_arm(
             ),
             "",
         )
+        plugin_rule_bytes = sum(
+            int(entry.get("always_on_rule_bytes") or 0)
+            for entries in (agy_manifest_entries, codex_manifest_entries)
+            for entry in entries
+        )
         arm_manifest = {
             "schema_version": 1,
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -1390,6 +1455,10 @@ def run_docker_arm(
             "arm": arm_label,
             "git_ref": git_ref or "",
             "git_sha": resolved_arm_sha,
+            "always_on_rule_bytes": plugin_rule_bytes + codex_agents_md_bytes,
+            "codex_agents_md_bytes": codex_agents_md_bytes,
+            "codex_auto_orchestration": bool(codex_auto_orchestration and runner_norm == "codex"),
+            "codex_max_threads": effective_codex_max_threads if runner_norm == "codex" else None,
             "codex_plugins": codex_manifest_entries,
             "agy_plugins": agy_manifest_entries,
         }
@@ -1726,6 +1795,18 @@ def run_suite(
             codex_account=str(arm_acct) if arm_acct else None,
             require_codex_auth=False,
             codex_sandbox=str(merged.get("codex_sandbox", "workspace-write")),
+            codex_auto_orchestration=bool(merged.get("codex_auto_orchestration", False)),
+            codex_max_threads=merged.get("codex_max_threads"),
+            codex_agents_md=(
+                str(merged["codex_agents_md"])
+                if merged.get("codex_agents_md") is not None
+                else None
+            ),
+            codex_agents_md_file=(
+                Path(merged["codex_agents_md_file"])
+                if merged.get("codex_agents_md_file")
+                else None
+            ),
             strip_prompt_slash_prefix=bool(merged.get("strip_prompt_slash_prefix", False)),
             prompt_prefix=str(merged.get("prompt_prefix", "")),
             container_umask=container_umask if container_umask is not None else merged.get("container_umask"),
@@ -1790,6 +1871,23 @@ def main(argv: list[str] | None = None) -> int:
         choices=("workspace-write", "danger-full-access"),
         default="workspace-write",
         help="Codex CLI sandbox mode inside the disposable Docker container.",
+    )
+    p_run.add_argument(
+        "--codex-auto-orchestration",
+        action="store_true",
+        help="Stage the bounded pstack-evolve adaptive-swarm + auto audit-cap block into container $CODEX_HOME/AGENTS.md.",
+    )
+    p_run.add_argument(
+        "--codex-max-threads",
+        type=int,
+        default=None,
+        help="Optional [agents].max_concurrent_threads_per_session cap in container Codex config.toml.",
+    )
+    p_run.add_argument(
+        "--codex-agents-md-file",
+        type=Path,
+        default=None,
+        help="Optional host file to stage as container $CODEX_HOME/AGENTS.md.",
     )
     p_run.add_argument(
         "--umask",
@@ -1879,6 +1977,9 @@ def main(argv: list[str] | None = None) -> int:
                     and (args.runner == "codex" or args.models_profile in ("zero-claude", "3-vendor"))
                 ),
                 codex_sandbox=args.codex_sandbox,
+                codex_auto_orchestration=args.codex_auto_orchestration,
+                codex_max_threads=args.codex_max_threads,
+                codex_agents_md_file=args.codex_agents_md_file,
                 container_umask=args.container_umask,
                 validate_plugin=not args.no_validate,
                 dry_run=args.dry_run,

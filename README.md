@@ -36,10 +36,14 @@ codex plugin add evolve@pstack-evolve
 codex plugin add audit-cap@pstack-evolve
 ```
 
-Run `/memory-init` in Codex, or install the `<= 500 B` `AGENTS.md` pointer block and nightly scheduler from a local checkout:
+Run `/memory-init` in Codex, or install the `<= 500 B` `AGENTS.md` pointer block, nightly scheduler, and optional adaptive swarm + automatic `audit-cap` orchestration (`<= 700 B` `AGENTS.md` block + `[agents] max_concurrent_threads_per_session = 6` in `config.toml`) from a local checkout:
 
 ```bash
+# Memory pointer + nightly dream scheduler:
 python3 scripts/install.py --harness codex --plugins evolve,audit-cap --bin-dir ~/.local/bin --write-pointer --write-schedule
+
+# Opt-in automatic adaptive subagents (capped at 6) + automatic audit-cap on bare prompts:
+python3 scripts/install.py --harness codex --plugins evolve,audit-cap --enable-auto-swarm --codex-max-threads 6
 ```
 
 Codex home resolution follows: `--codex-dir` > `--codex-account <profile>` > `$CODEX_HOME` > `codex-account path` > `~/.codex`.
@@ -114,18 +118,19 @@ python3 benchmarks/summarize_suite.py --pair-dir <pair1> --pair-dir <pair2> --ou
 
 `judge_pair.py` enforces a fail-closed cross-vendor guard (refusing `--judge-vendor codex` on Codex runs) and supports `--judge-vendor gemini` (`agy-docker`) or `--judge-vendor claude` (`agy-docker` or standalone `claude`).
 
-### Headline Empirical Results (`codex-3arm-pilot`)
+### Headline Empirical Results (`codex-3arm-pilot` & `codex-auto-ablation`)
 
-Evaluated across `pilot-01..04` (`gpt-6.2-astra:xhigh`, 12 isolated Docker runs, 12 OS-isolated `gemini-4-neon-xhigh` blind pairwise verdicts — full report and all 12 verbatim verdicts in **[`docs/results/codex-3arm-pilot/REPORT.md`](docs/results/codex-3arm-pilot/REPORT.md)**):
+Evaluated across `pilot-01..04` (`gpt-6.2-astra:xhigh`, isolated Docker runs, OS-isolated `gemini-4-neon-xhigh` blind pairwise verdicts — see **[`docs/results/codex-auto-ablation/REPORT.md`](docs/results/codex-auto-ablation/REPORT.md)** for the complete 4-arm/5-arm 40-verdict analysis and **[`docs/results/codex-3arm-pilot/REPORT.md`](docs/results/codex-3arm-pilot/REPORT.md)** for the initial 3-arm baseline):
 
-| Arm | Blind W–L | Win Rate | Head-to-Head | Holdouts | Wall Clock | Gross (`uncached in+out`) | Uncached vs Vanilla | Audits | Unsupported Claims |
-|---|---:|---:|---|---:|---:|---:|---:|---:|---:|
-| **`codex-audit-cap`** (`1` skill, 45 lines) | **`5–3`** | **`62.5%`** | **`3–1` vs `pstack`**, `2–2` vs `vanilla` | `71/80` (`88.8%`) | `60.3m` | `18.90M` (`366k`) | **`1.004x`** | `7` | **`0` / 8 checks** |
-| **`codex-pstack`** (`Bon99yun@bf874d1f`, `61` skills) | `4–4` | `50.0%` | `1–3` vs `audit-cap`, **`3–1` vs `vanilla`** | `72/80` (`90.0%`) | **`29.8m`** | `38.07M` (`1282k`) | `3.51x` (`5.28x` gross) | `0` | `3` / 8 checks |
-| **`codex-vanilla`** (`0` plugins) | `3–5` | `37.5%` | `2–2` vs `audit-cap`, `1–3` vs `pstack` | `71/80` (`88.8%`) | `37.7m` | `7.21M` (`365k`) | `1.00x` | `0` | `2` / 8 checks |
+| Arm | Prompt Trigger | Payload | 4-Arm Blind W–L | Win Rate | Head-to-Head | Holdouts | Wall Clock | Gross (`uncached`) | Audits |
+|---|---|---|---:|---:|---|---:|---:|---:|---:|
+| **`codex-auto-v2`** (`--enable-auto-swarm`) | **Bare prompt** | `690 B` `AGENTS.md` + `1` skill | **`10–2`** | **`83.3%`** | **`4–0` vs `audit-cap`, `3–1` vs `pstack`, `3–1` vs `vanilla`** | `72/80` (`90.0%`) | `57.9m` | `35.25M` (`1,112k`) | **`15`** |
+| **`codex-audit-cap`** (`1` skill, 45 lines) | `$audit-cap:audit-cap` | `0 B` rule + `1` skill | `5–7` *(3-arm: `5–3`)* | `41.7%` | `0–4` vs `auto-v2`, **`3–1` vs `pstack`**, `2–2` vs `vanilla` | `71/80` (`88.8%`) | `60.3m` | `18.90M` (`366k`) | `7` |
+| **`codex-pstack`** (`Bon99yun@bf874d1f`, `61` skills) | `$pstack:poteto-mode` | `0 B` rule + `61` skills (`357 KB`) | `5–7` *(3-arm: `4–4`)* | `41.7%` | `1–3` vs `auto-v2`, `1–3` vs `audit-cap`, `3–1` vs `vanilla` | `72/80` (`90.0%`) | **`29.8m`** | `38.07M` (`1,282k`) | `0` |
+| **`codex-vanilla`** (`0` plugins) | Bare prompt | `0 B` | `4–8` *(3-arm: `3–5`)* | `33.3%` | `1–3` vs `auto-v2`, `2–2` vs `audit-cap`, `1–3` vs `pstack` | `71/80` (`88.8%`) | `37.7m` | **`7.21M`** (`365k`) | `0` |
 
-- **Takeaway:** Thin `audit-cap` finished **#1 overall (`5–3`)** and beat 61-skill `Bon99yun/pstack-codex` **`3–1` head-to-head** with **`3.5x` fewer uncached tokens**, the tightest diff on all 4 tasks, and `0` unsupported claims across all 8 blind checks — while `codex-pstack`'s parallel subagent fan-out cut wall clock in half and swept `2–0` on the largest Rust+Python brownfield task (`pilot-03-openrayneo-remote`).
-- **Codex `0.178.0` invocation tip:** Codex `0.178.0` omits skill descriptions from `<skills_instructions>`, so invoke `$audit-cap:audit-cap` explicitly on substantial multi-file tasks.
+- **Takeaway (Zero-bloat single-agent mode):** Thin `audit-cap` (`$audit-cap:audit-cap`, `0 B` `AGENTS.md`) beat 61-skill `Bon99yun/pstack-codex` **`3–1` head-to-head** with **`3.5x` fewer uncached tokens** (`1.004x` vanilla), the tightest diff on all 4 tasks, and `0` unsupported claims across all 8 blind checks.
+- **Takeaway (Opt-in `--enable-auto-swarm` mode):** Adding a `690 B` gated `AGENTS.md` block + `[agents] max_concurrent_threads_per_session = 6` unlocks native adaptive subagents and automatic cross-vendor `audit-cap` on **100% bare prompts** — doubling the 4-arm win rate to **`10–2` (`83.3%`)** (`12–4` / `75.0%` in the 5-arm ablation), beating every other arm head-to-head (`4–0` vs `audit-cap`, `3–1` vs `pstack`, `3–1` vs `vanilla`) at **lower token spend than `pstack-codex`** (`35.25M` vs `38.07M`).
 
 ---
 

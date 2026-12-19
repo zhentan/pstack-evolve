@@ -531,6 +531,92 @@ class TestInstallAndCliCompat(unittest.TestCase):
             self.assertEqual(res_unset["codex"]["codex_home"], str(stub_profile.resolve()))
             self.assertEqual(res_unset["codex"]["codex_home_source"], f"codex-account:{stub_profile.name}")
 
+    def test_install_enable_auto_swarm_is_opt_in_and_validates_prerequisites(self) -> None:
+        real_codex = _find_real_codex_bin()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fake_home = root / "home"
+            fake_home.mkdir()
+            codex_home = root / "codex_home"
+            codex_home.mkdir()
+            base_env = _isolated_env(fake_home)
+            codex_bin_arg = real_codex
+            if codex_bin_arg is None:
+                stub_dir = root / "bin"
+                stub_dir.mkdir()
+                stub = stub_dir / "codex"
+                stub.write_text("#!/usr/bin/env sh\necho '{}'\n", encoding="utf-8")
+                stub.chmod(0o755)
+                codex_bin_arg = str(stub)
+
+            # Default install does NOT write AGENTS.md auto block or [agents]
+            res_default = install_plugins(
+                harnesses=["codex"],
+                plugins=["audit-cap"],
+                repo_root=REPO_ROOT,
+                codex_home=codex_home,
+                codex_bin=codex_bin_arg,
+                env=base_env,
+                home=fake_home,
+            )
+            self.assertNotIn("codex_auto_orchestration", res_default)
+            self.assertFalse((codex_home / "AGENTS.md").exists())
+
+            # Rejects --codex-max-threads without --enable-auto-swarm, or missing audit-cap/codex
+            with self.assertRaises(ValueError):
+                install_plugins(
+                    harnesses=["codex"],
+                    plugins=["audit-cap"],
+                    repo_root=REPO_ROOT,
+                    codex_home=codex_home,
+                    codex_bin=codex_bin_arg,
+                    codex_max_threads=6,
+                    env=base_env,
+                    home=fake_home,
+                )
+            with self.assertRaises(ValueError):
+                install_plugins(
+                    harnesses=["codex"],
+                    plugins=["evolve"],
+                    repo_root=REPO_ROOT,
+                    codex_home=codex_home,
+                    codex_bin=codex_bin_arg,
+                    enable_auto_swarm=True,
+                    env=base_env,
+                    home=fake_home,
+                )
+
+            # Opt-in --enable-auto-swarm writes AGENTS.md + [agents] cap in config.toml
+            res_auto = install_plugins(
+                harnesses=["codex"],
+                plugins=["audit-cap"],
+                repo_root=REPO_ROOT,
+                codex_home=codex_home,
+                codex_bin=codex_bin_arg,
+                enable_auto_swarm=True,
+                codex_max_threads=6,
+                env=base_env,
+                home=fake_home,
+            )
+            auto_info = res_auto["codex_auto_orchestration"]
+            self.assertEqual(auto_info["max_threads"], 6)
+            self.assertLessEqual(auto_info["agents_bytes"], 700)
+            self.assertTrue((codex_home / "AGENTS.md").is_file())
+            self.assertIn("BEGIN pstack-evolve-codex-auto", (codex_home / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertIn(
+                "max_concurrent_threads_per_session = 6",
+                (codex_home / "config.toml").read_text(encoding="utf-8"),
+            )
+            if real_codex is not None:
+                check = subprocess.run(
+                    [real_codex, "features", "list"],
+                    env={**base_env, "CODEX_HOME": str(codex_home)},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(check.returncode, 0, f"codex failed to load updated config.toml: {check.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

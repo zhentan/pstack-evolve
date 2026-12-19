@@ -11,11 +11,16 @@ from pathlib import Path
 
 from core.pstack_evolve.memory import init_memory_repo
 from core.pstack_evolve.pointer import (
+    CODEX_AUTO_MARKER_BEGIN,
+    CODEX_AUTO_MARKER_END,
+    CODEX_AUTO_MAX_BYTES,
     MARKER_BEGIN,
     MARKER_END,
     POINTER_MAX_BYTES,
     atomic_write_text,
+    render_codex_auto_block,
     render_pointer_body,
+    upsert_marked_codex_auto,
     upsert_marked_pointer,
     write_standalone_pointer,
 )
@@ -188,6 +193,51 @@ class TestMemoryAndPointer(unittest.TestCase):
             link_mem.symlink_to(mem)
             with self.assertRaises(ValueError):
                 init_memory_repo(memory_dir=link_mem, projects_root=proj)
+
+    def test_upsert_marked_codex_auto_coexists_with_memory_pointer_and_enforces_bounds(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            agents = root / "AGENTS.md"
+            agents.write_bytes(b"# Existing\r\nKeep me.")
+            agents.chmod(0o640)
+
+            mem_res = upsert_marked_pointer(agents, root / "mem")
+            self.assertTrue(mem_res["changed"])
+            auto_res = upsert_marked_codex_auto(agents, max_threads=6)
+            self.assertTrue(auto_res["changed"])
+            self.assertEqual(auto_res["max_threads"], 6)
+            self.assertLessEqual(auto_res["block_bytes"], CODEX_AUTO_MAX_BYTES)
+            self.assertEqual(stat.S_IMODE(agents.stat().st_mode), 0o640)
+
+            text = agents.read_text(encoding="utf-8")
+            self.assertIn("# Existing", text)
+            self.assertIn("Keep me.", text)
+            self.assertIn(MARKER_BEGIN, text)
+            self.assertIn(CODEX_AUTO_MARKER_BEGIN, text)
+            self.assertIn(CODEX_AUTO_MARKER_END, text)
+            self.assertIn("2-6 subagents", text)
+            self.assertIn("Default to single-agent", text)
+            self.assertIn("audit-cap:audit-cap", text)
+
+            # Idempotent re-run & update max_threads without clobbering memory pointer
+            auto_same = upsert_marked_codex_auto(agents, max_threads=6)
+            self.assertFalse(auto_same["changed"])
+            auto_upd = upsert_marked_codex_auto(agents, max_threads=8)
+            self.assertTrue(auto_upd["changed"])
+            updated = agents.read_text(encoding="utf-8")
+            self.assertIn("2-8 subagents", updated)
+            self.assertIn(MARKER_BEGIN, updated)
+            self.assertEqual(updated.count(CODEX_AUTO_MARKER_BEGIN), 1)
+
+            # Bounds validation
+            for bad in (0, -1, 33, True, False, "6"):
+                with self.assertRaises(ValueError):
+                    render_codex_auto_block(bad)  # type: ignore[arg-type]
+
+            link = root / "link.md"
+            link.symlink_to(agents)
+            with self.assertRaises(ValueError):
+                upsert_marked_codex_auto(link, max_threads=6)
 
 
 if __name__ == "__main__":
