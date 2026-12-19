@@ -19,5 +19,5 @@
     "/audit-cap Audit the current diff against the spec with cross-vendor verification",
     "/audit-cap Review these multi-file changes and verify invariants live"
   ],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
