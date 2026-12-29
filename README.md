@@ -8,7 +8,7 @@ A zero-dependency, multi-harness self-improvement toolkit and bounded cross-vend
 
 | Plugin | Codex ID | Antigravity Name | Invocation | Scope |
 |---|---|---|---|---|
-| `evolve` | `evolve@pstack-evolve` | `pstack-evolve` | 6 manual-only skills | Private workspace memory (`<= 500 B` pointer), `/taste`, cross-harness `/dream`, `/dream-review`, `/evolve-skill` |
+| `evolve` | `evolve@pstack-evolve` | `pstack-evolve` | 9 manual-only skills | Private workspace memory (`<= 500 B` pointer), `/taste`, cross-harness `/dream`, `/dream-review`, `/evolve-skill`, plus per-project `/design-principles`, `/project-goals`, `/empirical-research` |
 | `audit-cap` | `audit-cap@pstack-evolve` | `pstack-audit-cap` | 1 model-invocable skill (`/audit-cap`) | Bounded 2-round cross-vendor audit loop, runtime vendor-independent Loop-Exit Arbiter, fail-closed `Not verified` / `Residue` (zero always-on `AGENTS.md` or rule bloat) |
 
 ### Skills
@@ -19,6 +19,9 @@ A zero-dependency, multi-harness self-improvement toolkit and bounded cross-vend
 - **`/dream`** — Draft-only cross-harness transcript scanner across `~/Projects/*` and `inbox.md`. Deduplicates telemetry by `(date, harness)`, redacts secrets, and writes `<= 3` cited proposals to `proposed/YYYY-MM-DD.md` without modifying live memory, rules, or skills.
 - **`/dream-review`** — Morning proposal triage (`approve` / `reject` / `benchmark` / `prune` recorded in `metrics/decisions.jsonl`), weekly hygiene cleanup, and 3-layer progress reports (`reports/YYYY-Www.md`).
 - **`/evolve-skill`** — Eval-gated Karpathy keep-or-revert hill-climber with single-file edit locks, byte/cost budgets, and locked holdouts (Mode A personal evals + Mode B benchmark worktrees).
+- **`/design-principles`** — Establishes, lints (`<= 80` lines, falsifiable tradeoffs), and evaluates durable per-project decision principles under `.agents/design-principles.md` (or `--private` in personal memory for shared repos).
+- **`/project-goals`** — Defines, lints, and measures concrete project + per-subsystem success predicates backed by runnable verification commands under `.agents/project-goals.md` (or `--private`).
+- **`/empirical-research`** — Evaluates new asks and ideas against the repo's principles, subsystem goals, and skills using real empirical probes before building, outputting a `BUILD` / `ADAPT` / `SKIP` brief.
 - **`/audit-cap`** — Opt-in bounded cross-vendor verification loop: Round 1 full audit with live test evidence on `stdin` -> Round 2 post-fix invariant audit -> vendor-independent triage-only Loop-Exit Arbiter (`REAL_BLOCKER` vs `SYNTHETIC_LIMITATION`, non-downgrade, anti-over-hardening, fast-exit on zero blockers, max 1 scoped post-Arbiter diff check). Codex primary pipes to read-only `agy -p` / `claude -p`; Antigravity/Claude primary pipes to `codex exec -s read-only`.
 
 ---

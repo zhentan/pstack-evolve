@@ -27,6 +27,12 @@ from .evolve_loop import (
 )
 from .memory import init_memory_repo
 from .pointer import atomic_write_text
+from .project_docs import (
+    check_project_docs,
+    init_project_docs,
+    init_research_brief,
+    locate_project_docs,
+)
 from .report import (
     VALID_ACTIONS,
     VALID_CATEGORIES,
@@ -311,6 +317,59 @@ def _handle_evolve_skill(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_project(args: argparse.Namespace) -> int:
+    mem_dir, _ = _resolve_mem_and_projects(args)
+    sub = args.project_cmd
+    if sub == "locate":
+        out = locate_project_docs(
+            repo_dir=args.repo,
+            memory_dir=mem_dir,
+            scope=args.scope,
+        )
+        print(json.dumps(out, indent=2, sort_keys=True))
+        return 0
+    if sub == "init":
+        tpl_dir = (
+            Path(os.path.abspath(os.path.expanduser(args.templates_dir)))
+            if args.templates_dir is not None
+            else _default_templates_dir()
+        )
+        out = init_project_docs(
+            repo_dir=args.repo,
+            memory_dir=mem_dir,
+            scope=args.scope,
+            kind=args.kind,
+            templates_dir=tpl_dir,
+        )
+        print(json.dumps(out, indent=2, sort_keys=True))
+        return 0
+    if sub == "check":
+        out = check_project_docs(
+            repo_dir=args.repo,
+            memory_dir=mem_dir,
+            scope=args.scope,
+            max_lines=args.max_lines,
+        )
+        print(json.dumps(out, indent=2, sort_keys=True))
+        return 0 if out["ok"] else 1
+    tpl_dir = (
+        Path(os.path.abspath(os.path.expanduser(args.templates_dir)))
+        if args.templates_dir is not None
+        else _default_templates_dir()
+    )
+    out = init_research_brief(
+        repo_dir=args.repo,
+        memory_dir=mem_dir,
+        slug=args.slug,
+        scope=args.scope,
+        title=args.title,
+        templates_dir=tpl_dir,
+        force=args.force,
+    )
+    print(json.dumps(out, indent=2, sort_keys=True))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pstack-evolve",
@@ -459,6 +518,40 @@ def build_parser() -> argparse.ArgumentParser:
     p_ev_run.add_argument("--max-cost-ratio", type=float, default=1.25)
     p_ev_run.add_argument("--max-consecutive-reverts", type=int, default=3)
 
+    # project (per-repo /design-principles, /project-goals, /empirical-research)
+    p_proj = sub.add_parser(
+        "project",
+        help="Locate, scaffold, and lint per-project principles, goals, and empirical research briefs.",
+    )
+    proj_sub = p_proj.add_subparsers(dest="project_cmd", required=True)
+
+    p_ploc = proj_sub.add_parser("locate", help="Resolve per-project principles/goals/research paths.")
+    p_ploc.add_argument("--repo", type=Path, default=Path("."))
+    p_ploc.add_argument("--memory-dir", type=Path, default=None)
+    p_ploc.add_argument("--scope", choices=("auto", "repo", "private"), default="auto")
+
+    p_pinit = proj_sub.add_parser("init", help="Idempotently scaffold design-principles.md and/or project-goals.md.")
+    p_pinit.add_argument("--repo", type=Path, default=Path("."))
+    p_pinit.add_argument("--memory-dir", type=Path, default=None)
+    p_pinit.add_argument("--scope", choices=("auto", "repo", "private"), default="repo")
+    p_pinit.add_argument("--kind", choices=("principles", "goals", "all"), default="all")
+    p_pinit.add_argument("--templates-dir", type=Path, default=None)
+
+    p_pchk = proj_sub.add_parser("check", help="Lint project principles and goals for bloat, placeholders, and structure.")
+    p_pchk.add_argument("--repo", type=Path, default=Path("."))
+    p_pchk.add_argument("--memory-dir", type=Path, default=None)
+    p_pchk.add_argument("--scope", choices=("auto", "repo", "private"), default="auto")
+    p_pchk.add_argument("--max-lines", type=int, default=80)
+
+    p_pres = proj_sub.add_parser("research-init", help="Scaffold an empirical research brief linked to principles and goals.")
+    p_pres.add_argument("--repo", type=Path, default=Path("."))
+    p_pres.add_argument("--memory-dir", type=Path, default=None)
+    p_pres.add_argument("--slug", required=True)
+    p_pres.add_argument("--title", default=None)
+    p_pres.add_argument("--scope", choices=("auto", "repo", "private"), default="auto")
+    p_pres.add_argument("--templates-dir", type=Path, default=None)
+    p_pres.add_argument("--force", action="store_true")
+
     return parser
 
 
@@ -478,6 +571,8 @@ def main(argv: list[str] | None = None) -> int:
             return _handle_report(args)
         if args.cmd == "evolve-skill":
             return _handle_evolve_skill(args)
+        if args.cmd == "project":
+            return _handle_project(args)
     except (ValueError, RuntimeError, FileNotFoundError, FileExistsError, OSError, subprocess.CalledProcessError) as exc:
         print(f"pstack-evolve: {exc}", file=sys.stderr)
         return 1

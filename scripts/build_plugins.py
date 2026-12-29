@@ -48,6 +48,21 @@ SKILL_DISPLAY_METADATA: dict[str, dict[str, str]] = {
         "short_description": "Eval-gated Karpathy keep-or-revert hill-climber for single skill files",
         "default_prompt": "/evolve-skill Run eval-gated skill optimization on a target SKILL.md",
     },
+    "design-principles": {
+        "display_name": "Design Principles",
+        "short_description": "Establish, lint, and evaluate durable per-project decision principles",
+        "default_prompt": "/design-principles init Establish durable design principles for this project",
+    },
+    "project-goals": {
+        "display_name": "Project Goals",
+        "short_description": "Define and measure concrete success predicates for the project and subsystems",
+        "default_prompt": "/project-goals init Define measurable project and subsystem goals",
+    },
+    "empirical-research": {
+        "display_name": "Empirical Research",
+        "short_description": "Research asks and ideas empirically against project principles, goals, and skills",
+        "default_prompt": "/empirical-research Evaluate this ask empirically against project principles and goals",
+    },
     "audit-cap": {
         "display_name": "Audit Cap",
         "short_description": "Bounded 2-round cross-vendor audit loop with Loop-Exit Arbiter",

@@ -23,6 +23,9 @@ EVOLVE_SKILLS = (
     "dream",
     "dream-review",
     "evolve-skill",
+    "design-principles",
+    "project-goals",
+    "empirical-research",
 )
 
 FORBIDDEN_SKILL_PATTERNS = (
@@ -95,12 +98,12 @@ class TestBuildPlugins(unittest.TestCase):
             self.assertEqual(list(plug_dir.rglob("__pycache__")), [])
             self.assertEqual(list(plug_dir.rglob("*.pyc")), [])
 
-        # All 11 templates vendored into plugins/evolve/schema/templates/
+        # All 14 templates vendored into plugins/evolve/schema/templates/
         core_tpls = sorted(p.name for p in (REPO_ROOT / "core" / "templates").iterdir() if p.is_file())
         bundled_tpls = sorted(
             p.name for p in (evolve_dir / "schema" / "templates").iterdir() if p.is_file()
         )
-        self.assertEqual(len(core_tpls), 11)
+        self.assertEqual(len(core_tpls), 14)
         self.assertEqual(bundled_tpls, core_tpls)
 
         # Verify evolve skills disable implicit invocation and avoid hardcoded plugin paths
