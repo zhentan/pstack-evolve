@@ -31,10 +31,11 @@ from core.pstack_evolve.pointer import MARKER_BEGIN, MARKER_END, POINTER_MAX_BYT
 
 
 def _write_fake_codex_account_cli(path: Path, mapping: dict[str, Path | str], active: str) -> None:
+    str_mapping = {k: str(v) for k, v in mapping.items()}
     py_code = "\n".join(
         [
             "import sys",
-            f"MAPPING = { {k: str(v) for k, v in mapping.items()}!r }",
+            f"MAPPING = {str_mapping!r}",
             f"ACTIVE = {active!r}",
             "args = sys.argv[1:]",
             "if not args or args[0] != 'path':",
