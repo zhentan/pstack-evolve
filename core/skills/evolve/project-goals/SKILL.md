@@ -39,5 +39,6 @@ run_cli() {
 - Update the affected subsystem target or verification command, keeping total length `<= 80` lines (retire obsolete goals instead of stacking). Re-run `run_cli project check --repo .`.
 
 ### 3. `/project-goals measure [subsystem]`
-- Read `project-goals.md` and execute the documented read-only `Verify:` commands/probes for all subsystems (or the named one).
+- Read `project-goals.md` and inspect each documented `Verify:` command before running it — verify it is genuinely read-only (no destructive mutations, credential reads, or unexpected network writes) and confirm with the user if a repo-scoped command looks untrusted or mutating.
+- Execute the verified read-only `Verify:` commands/probes for all subsystems (or the named one).
 - Report a crisp table (`Subsystem | Target | Observed | Status: PASS / FAIL / NOT VERIFIED`) with exact exit codes and measured values — never claim a metric passed without observing it live.

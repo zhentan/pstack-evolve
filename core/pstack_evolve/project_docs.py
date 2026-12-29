@@ -3,12 +3,14 @@
 Supports `/design-principles`, `/project-goals`, and `/empirical-research` with
 two storage scopes:
 - `repo` (default): `<repo>/.agents/{design-principles.md,project-goals.md,research/}`
-- `private`: `<memory-dir>/projects/<repo-slug>/{design-principles.md,project-goals.md,research/}`
-  (safe for shared/coworker repositories where agent docs should stay off shared branches)
+- `private`: `<memory-dir>/projects/<repo-slug>-<hash8>/{design-principles.md,project-goals.md,research/}`
+  (safe for shared/coworker repositories where agent docs should stay off shared branches;
+   git worktrees resolve to the shared main worktree identity so private docs never drift)
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -29,9 +31,14 @@ RESEARCH_TEMPLATE = "empirical-research-template.md"
 VALID_SCOPES = frozenset({"auto", "repo", "private"})
 VALID_KINDS = frozenset({"principles", "goals", "all"})
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
-_PRINCIPLE_ID_RE = re.compile(r"\bP\d+\b")
-_TRADEOFF_RE = re.compile(r"(?i)\b(?:tradeoff|when\b.+\bchoose|prefer\b.+\bover|rather than)\b")
-_METRIC_OR_VERIFY_RE = re.compile(r"(?i)(?:\b(?:verify|metric|target|command|predicate)\s*:|`[^`\n]{3,}`)")
+_PRINCIPLE_HEAD_RE = re.compile(r"^\s*(?:[-*+]\s+|#+\s+)(?:\*\*)?(P\d+)\b(.*)$")
+_TRADEOFF_LINE_RE = re.compile(
+    r"(?i)(?:\*\*trade-?off:\*\*|trade-?off\s*:)\s*(\S.+)$|\b(?:when\b.+\b(?:choose|prefer)|prefer\b.+\bover)\b"
+)
+_CHECK_LINE_RE = re.compile(r"(?i)(?:\*\*check:\*\*|check\s*:)\s*(\S.+)$")
+_METRIC_LINE_RE = re.compile(r"(?i)(?:\*\*(?:metric|target|outcome):\*\*|(?:metric|target|outcome)\s*:)\s*(\S.+)$")
+_VERIFY_LINE_RE = re.compile(r"(?i)(?:\*\*(?:verify|command|predicate):\*\*|(?:verify|command|predicate)\s*:)\s*(\S.+)$")
+_TPL_TOKEN_RE = re.compile(r"\{\{(PROJECT_NAME|TITLE|DATE|PRINCIPLES_PATH|GOALS_PATH)\}\}")
 
 
 def _default_templates_dir() -> Path:
@@ -46,21 +53,56 @@ def _default_templates_dir() -> Path:
     return candidates[0]
 
 
-def _resolve_repo_root(repo_dir: Path) -> Path:
+def _render_template(template_text: str, mapping: dict[str, str]) -> str:
+    """Single-pass placeholder substitution so user values containing {{TOKENS}} are never re-expanded."""
+    return _TPL_TOKEN_RE.sub(lambda m: mapping.get(m.group(1), m.group(0)), template_text)
+
+
+def _resolve_repo_identity(repo_dir: Path) -> tuple[Path, Path]:
+    """Return (worktree_root, canonical_common_root).
+
+    - `worktree_root` is the checkout root where repo-scope `.agents/` lives.
+    - `canonical_common_root` resolves linked git worktrees back to the shared main
+      repository root so private docs never split per worktree.
+    """
     raw = Path(os.path.abspath(os.path.expanduser(repo_dir)))
     if not raw.exists() or not raw.is_dir():
         raise FileNotFoundError(f"repository directory not found: {raw}")
-    if raw.is_symlink():
-        raise ValueError(f"refusing symlinked repo_dir: {raw}")
-    proc = subprocess.run(
-        ["git", "-C", str(raw), "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode == 0 and proc.stdout.strip():
-        return Path(os.path.abspath(proc.stdout.strip()))
-    return raw
+    resolved_dir = raw.resolve()
+
+    try:
+        top_proc = subprocess.run(
+            ["git", "-C", str(resolved_dir), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return resolved_dir, resolved_dir
+
+    if top_proc.returncode != 0 or not top_proc.stdout.strip():
+        return resolved_dir, resolved_dir
+
+    worktree_root = Path(top_proc.stdout.strip()).resolve()
+    try:
+        common_proc = subprocess.run(
+            ["git", "-C", str(worktree_root), "rev-parse", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return worktree_root, worktree_root
+
+    if common_proc.returncode == 0 and common_proc.stdout.strip():
+        common_git = Path(common_proc.stdout.strip())
+        if not common_git.is_absolute():
+            common_git = (worktree_root / common_git).resolve()
+        else:
+            common_git = common_git.resolve()
+        if common_git.name == ".git" and common_git.parent.is_dir():
+            return worktree_root, common_git.parent.resolve()
+    return worktree_root, worktree_root
 
 
 def _sanitize_slug(raw: str, *, label: str) -> str:
@@ -70,41 +112,77 @@ def _sanitize_slug(raw: str, *, label: str) -> str:
     return slug
 
 
-def _repo_slug(repo_root: Path) -> str:
-    cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "-", repo_root.name).strip(".-").lower()
-    if not cleaned:
-        raise ValueError(f"cannot derive safe repo slug from {repo_root}")
-    return cleaned[:64]
+def _repo_slug(canonical_root: Path) -> str:
+    base = re.sub(r"[^a-zA-Z0-9._-]+", "-", canonical_root.name).strip(".-").lower()[:48]
+    if not base:
+        base = "repo"
+    digest = hashlib.sha256(str(canonical_root).encode("utf-8")).hexdigest()[:8]
+    return f"{base}-{digest}"
 
 
-def _base_dir_for_scope(repo_root: Path, memory_dir: Path, scope: str) -> tuple[str, Path, int, int]:
+def _reject_symlinks_under(anchor: Path, target: Path) -> None:
+    """Reject symlinks along `target` relative to an already-resolved `anchor`."""
+    try:
+        rel = target.relative_to(anchor)
+    except ValueError:
+        reject_symlink_chain(target)
+        return
+    cur = anchor
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(f"refusing symlink in project doc path: {cur}")
+
+
+def _anchor_docs_exist(base_dir: Path) -> bool:
+    return (base_dir / PRINCIPLES_FILENAME).is_file() or (base_dir / GOALS_FILENAME).is_file()
+
+
+def _base_dir_for_scope(
+    worktree_root: Path,
+    canonical_root: Path,
+    memory_dir: Path,
+    scope: str,
+    *,
+    require_anchor_for_auto: bool = False,
+) -> tuple[str, Path, Path, int, int]:
     if scope not in VALID_SCOPES:
         raise ValueError(f"unsupported scope {scope!r}; expected one of {sorted(VALID_SCOPES)}")
-    slug = _repo_slug(repo_root)
-    repo_base = repo_root / ".agents"
-    priv_base = Path(os.path.abspath(os.path.expanduser(memory_dir))) / "projects" / slug
+    slug = _repo_slug(canonical_root)
+    mem_abs = Path(os.path.abspath(os.path.expanduser(memory_dir)))
+    repo_base = worktree_root / ".agents"
+    priv_base = mem_abs / "projects" / slug
+
+    # Check symlink safety on managed suffixes before probing existence
+    _reject_symlinks_under(worktree_root, repo_base)
+    if mem_abs.exists():
+        _reject_symlinks_under(mem_abs, priv_base)
 
     if scope == "auto":
-        repo_has = (
-            (repo_base / PRINCIPLES_FILENAME).exists()
-            or (repo_base / GOALS_FILENAME).exists()
-            or (repo_base / RESEARCH_DIRNAME).exists()
-        )
-        priv_has = (
-            (priv_base / PRINCIPLES_FILENAME).exists()
-            or (priv_base / GOALS_FILENAME).exists()
-            or (priv_base / RESEARCH_DIRNAME).exists()
-        )
-        if repo_has or not priv_has:
+        repo_has = _anchor_docs_exist(repo_base)
+        priv_has = _anchor_docs_exist(priv_base)
+        if repo_has and priv_has:
+            raise ValueError(
+                f"project docs exist in both repo ({repo_base}) and private ({priv_base}) scopes; "
+                "pass --scope repo or --scope private explicitly (or remove the duplicate)."
+            )
+        if repo_has:
             resolved_scope = "repo"
-        else:
+        elif priv_has:
             resolved_scope = "private"
+        elif require_anchor_for_auto:
+            raise ValueError(
+                f"no {PRINCIPLES_FILENAME} or {GOALS_FILENAME} found for {slug}; "
+                "pass --scope repo or --scope private explicitly so briefs are not written into a shared repo unexpectedly."
+            )
+        else:
+            resolved_scope = "repo"
     else:
         resolved_scope = scope
 
     if resolved_scope == "private":
-        return "private", priv_base, 0o700, 0o600
-    return "repo", repo_base, 0o755, 0o644
+        return "private", priv_base, mem_abs, 0o700, 0o600
+    return "repo", repo_base, worktree_root, 0o755, 0o644
 
 
 def _count_lines_safe(path: Path) -> int:
@@ -120,19 +198,21 @@ def locate_project_docs(
     scope: str = "auto",
 ) -> dict[str, Any]:
     """Locate per-project principles, goals, and empirical research paths."""
-    repo_root = _resolve_repo_root(repo_dir)
-    resolved_scope, base_dir, _, _ = _base_dir_for_scope(repo_root, memory_dir, scope)
-    reject_symlink_chain(base_dir)
+    worktree_root, canonical_root = _resolve_repo_identity(repo_dir)
+    resolved_scope, base_dir, anchor, _, _ = _base_dir_for_scope(
+        worktree_root, canonical_root, memory_dir, scope
+    )
+    _reject_symlinks_under(anchor, base_dir)
     p_path = base_dir / PRINCIPLES_FILENAME
     g_path = base_dir / GOALS_FILENAME
     r_dir = base_dir / RESEARCH_DIRNAME
     for candidate in (p_path, g_path, r_dir):
-        if candidate.is_symlink():
-            raise ValueError(f"refusing symlink at project doc path: {candidate}")
+        _reject_symlinks_under(anchor, candidate)
 
     return {
-        "repo_root": str(repo_root),
-        "repo_slug": _repo_slug(repo_root),
+        "repo_root": str(worktree_root),
+        "canonical_root": str(canonical_root),
+        "repo_slug": _repo_slug(canonical_root),
         "scope": resolved_scope,
         "base_dir": str(base_dir),
         "principles_path": str(p_path),
@@ -156,8 +236,10 @@ def init_project_docs(
     """Idempotently scaffold per-project design-principles.md and/or project-goals.md."""
     if kind not in VALID_KINDS:
         raise ValueError(f"unsupported kind {kind!r}; expected one of {sorted(VALID_KINDS)}")
-    repo_root = _resolve_repo_root(repo_dir)
-    resolved_scope, base_dir, dir_mode, file_mode = _base_dir_for_scope(repo_root, memory_dir, scope)
+    worktree_root, canonical_root = _resolve_repo_identity(repo_dir)
+    resolved_scope, base_dir, anchor, dir_mode, file_mode = _base_dir_for_scope(
+        worktree_root, canonical_root, memory_dir, scope
+    )
     tpl_dir = (
         Path(os.path.abspath(os.path.expanduser(templates_dir)))
         if templates_dir is not None
@@ -166,9 +248,10 @@ def init_project_docs(
     if not tpl_dir.is_dir():
         raise FileNotFoundError(f"templates directory not found: {tpl_dir}")
 
+    _reject_symlinks_under(anchor, base_dir)
     ensure_dir_nofollow(base_dir, mode=dir_mode)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    slug = _repo_slug(repo_root)
+    project_name = canonical_root.name or _repo_slug(canonical_root)
 
     targets: list[tuple[str, str]] = []
     if kind in ("principles", "all"):
@@ -179,23 +262,67 @@ def init_project_docs(
     created: list[str] = []
     for out_name, tpl_name in targets:
         dest = base_dir / out_name
-        reject_symlink_chain(dest)
+        _reject_symlinks_under(anchor, dest)
         if dest.exists():
             continue
         tpl_path = tpl_dir / tpl_name
         if not tpl_path.is_file():
             raise FileNotFoundError(f"template not found: {tpl_path}")
-        rendered = (
-            tpl_path.read_text(encoding="utf-8")
-            .replace("{{PROJECT_NAME}}", slug)
-            .replace("{{DATE}}", today)
+        rendered = _render_template(
+            tpl_path.read_text(encoding="utf-8"),
+            {"PROJECT_NAME": project_name, "DATE": today},
         )
         atomic_write_text(dest, rendered, mode=file_mode)
         created.append(str(dest))
 
-    info = locate_project_docs(repo_dir=repo_root, memory_dir=memory_dir, scope=resolved_scope)
+    info = locate_project_docs(repo_dir=worktree_root, memory_dir=memory_dir, scope=resolved_scope)
     info["created"] = created
     return info
+
+
+def _parse_principle_blocks(text: str) -> list[tuple[str, list[str]]]:
+    blocks: list[tuple[str, list[str]]] = []
+    current_id: str | None = None
+    current_lines: list[str] = []
+    for line in text.splitlines():
+        if re.match(r"^##\s+", line):
+            if current_id is not None:
+                blocks.append((current_id, current_lines))
+                current_id = None
+                current_lines = []
+            continue
+        m = _PRINCIPLE_HEAD_RE.match(line)
+        if m:
+            if current_id is not None:
+                blocks.append((current_id, current_lines))
+            current_id = m.group(1)
+            current_lines = [line]
+        elif current_id is not None:
+            current_lines.append(line)
+    if current_id is not None:
+        blocks.append((current_id, current_lines))
+    return blocks
+
+
+def _strip_empty_skeleton_markers(value: str) -> str:
+    cleaned = re.sub(r"<!--.*?-->", "", value).strip()
+    cleaned = cleaned.strip("`*_-: .").strip()
+    return cleaned
+
+
+def _has_real_match(pattern: re.Pattern[str], lines: list[str]) -> bool:
+    for line in lines:
+        m = pattern.search(line)
+        if not m:
+            continue
+        # If capture group 1 matched, ensure the value after the label is genuinely non-empty
+        if m.lastindex and m.group(1) is not None:
+            if _strip_empty_skeleton_markers(m.group(1)):
+                return True
+        else:
+            if _strip_empty_skeleton_markers(m.group(0)):
+                return True
+    return False
 
 
 def check_project_docs(
@@ -205,7 +332,7 @@ def check_project_docs(
     scope: str = "auto",
     max_lines: int = 80,
 ) -> dict[str, Any]:
-    """Deterministically lint per-project principles and goals for bloat, placeholders, and falsifiability."""
+    """Deterministically lint per-project principles and goals for bloat, placeholders, and structure."""
     if max_lines < 10:
         raise ValueError("max_lines must be >= 10")
     info = locate_project_docs(repo_dir=repo_dir, memory_dir=memory_dir, scope=scope)
@@ -241,7 +368,8 @@ def check_project_docs(
                     "message": f"{PRINCIPLES_FILENAME} still contains unfilled HTML comment placeholders.",
                 }
             )
-        if not _PRINCIPLE_ID_RE.search(p_text):
+        blocks = _parse_principle_blocks(p_text)
+        if not blocks:
             issues.append(
                 {
                     "file": str(p_path),
@@ -249,18 +377,38 @@ def check_project_docs(
                     "message": f"{PRINCIPLES_FILENAME} has no numbered principles (P1, P2, ...).",
                 }
             )
-        if not _TRADEOFF_RE.search(p_text):
-            issues.append(
-                {
-                    "file": str(p_path),
-                    "severity": "error",
-                    "message": f"{PRINCIPLES_FILENAME} lacks falsifiable tradeoff clauses (e.g. 'Tradeoff: When X vs Y, choose X').",
-                }
-            )
+        else:
+            for pid, blines in blocks:
+                head_tail = _PRINCIPLE_HEAD_RE.match(blines[0]).group(2) if _PRINCIPLE_HEAD_RE.match(blines[0]) else ""
+                if not _strip_empty_skeleton_markers(head_tail):
+                    issues.append(
+                        {
+                            "file": str(p_path),
+                            "severity": "error",
+                            "message": f"{pid} in {PRINCIPLES_FILENAME} has an empty rule summary.",
+                        }
+                    )
+                if not _has_real_match(_TRADEOFF_LINE_RE, blines):
+                    issues.append(
+                        {
+                            "file": str(p_path),
+                            "severity": "error",
+                            "message": f"{pid} in {PRINCIPLES_FILENAME} lacks a non-empty Tradeoff clause (e.g. 'Tradeoff: When X vs Y, choose X').",
+                        }
+                    )
+                if not _has_real_match(_CHECK_LINE_RE, blines):
+                    issues.append(
+                        {
+                            "file": str(p_path),
+                            "severity": "error",
+                            "message": f"{pid} in {PRINCIPLES_FILENAME} lacks a non-empty Check clause.",
+                        }
+                    )
 
     if g_path.is_file():
         g_text = g_path.read_text(encoding="utf-8")
-        g_lines = len(g_text.splitlines())
+        g_lines_list = g_text.splitlines()
+        g_lines = len(g_lines_list)
         if g_lines > max_lines:
             issues.append(
                 {
@@ -277,12 +425,23 @@ def check_project_docs(
                     "message": f"{GOALS_FILENAME} still contains unfilled HTML comment placeholders.",
                 }
             )
-        if not _METRIC_OR_VERIFY_RE.search(g_text):
+        body_lines = [
+            ln for ln in g_lines_list if not re.match(r"^\s*-\s*\*\*(?:Updated|Budget):\*\*", ln, re.IGNORECASE)
+        ]
+        if not _has_real_match(_METRIC_LINE_RE, body_lines):
             issues.append(
                 {
                     "file": str(g_path),
                     "severity": "error",
-                    "message": f"{GOALS_FILENAME} has no measurable Metric/Verify predicates or verification commands.",
+                    "message": f"{GOALS_FILENAME} has no non-empty Outcome/Metric/Target predicates.",
+                }
+            )
+        if not _has_real_match(_VERIFY_LINE_RE, body_lines):
+            issues.append(
+                {
+                    "file": str(g_path),
+                    "severity": "error",
+                    "message": f"{GOALS_FILENAME} has no non-empty Verify command or runnable predicate.",
                 }
             )
 
@@ -306,8 +465,14 @@ def init_research_brief(
 ) -> dict[str, Any]:
     """Scaffold an empirical research brief linked to the project's principles and goals."""
     clean_slug = _sanitize_slug(slug, label="slug")
-    repo_root = _resolve_repo_root(repo_dir)
-    resolved_scope, base_dir, dir_mode, file_mode = _base_dir_for_scope(repo_root, memory_dir, scope)
+    worktree_root, canonical_root = _resolve_repo_identity(repo_dir)
+    resolved_scope, base_dir, anchor, dir_mode, file_mode = _base_dir_for_scope(
+        worktree_root,
+        canonical_root,
+        memory_dir,
+        scope,
+        require_anchor_for_auto=True,
+    )
     tpl_dir = (
         Path(os.path.abspath(os.path.expanduser(templates_dir)))
         if templates_dir is not None
@@ -318,31 +483,49 @@ def init_research_brief(
         raise FileNotFoundError(f"template not found: {tpl_path}")
 
     research_dir = base_dir / RESEARCH_DIRNAME
+    _reject_symlinks_under(anchor, base_dir)
+    _reject_symlinks_under(anchor, research_dir)
     ensure_dir_nofollow(base_dir, mode=dir_mode)
     ensure_dir_nofollow(research_dir, mode=dir_mode)
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     dest = research_dir / f"{today}-{clean_slug}.md"
-    reject_symlink_chain(dest)
+    _reject_symlinks_under(anchor, dest)
     if dest.exists() and not force:
         raise FileExistsError(f"research brief already exists (pass --force to overwrite): {dest}")
 
-    heading = (title or clean_slug.replace("-", " ").title()).strip()
-    rendered = (
-        tpl_path.read_text(encoding="utf-8")
-        .replace("{{PROJECT_NAME}}", _repo_slug(repo_root))
-        .replace("{{TITLE}}", heading)
-        .replace("{{DATE}}", today)
-        .replace("{{PRINCIPLES_PATH}}", str(base_dir / PRINCIPLES_FILENAME))
-        .replace("{{GOALS_PATH}}", str(base_dir / GOALS_FILENAME))
+    heading = (title or "").strip() or clean_slug.replace("-", " ").title()
+    project_name = canonical_root.name or _repo_slug(canonical_root)
+
+    # Keep committed/persisted links portable (no absolute local /home/<user>/... leaks)
+    if resolved_scope == "repo":
+        principles_ref = f".agents/{PRINCIPLES_FILENAME}"
+        goals_ref = f".agents/{GOALS_FILENAME}"
+    else:
+        slug_dir = _repo_slug(canonical_root)
+        principles_ref = f"projects/{slug_dir}/{PRINCIPLES_FILENAME}"
+        goals_ref = f"projects/{slug_dir}/{GOALS_FILENAME}"
+
+    rendered = _render_template(
+        tpl_path.read_text(encoding="utf-8"),
+        {
+            "PROJECT_NAME": project_name,
+            "TITLE": heading,
+            "DATE": today,
+            "PRINCIPLES_PATH": principles_ref,
+            "GOALS_PATH": goals_ref,
+        },
     )
     atomic_write_text(dest, rendered, mode=file_mode)
 
     return {
-        "repo_root": str(repo_root),
-        "repo_slug": _repo_slug(repo_root),
+        "repo_root": str(worktree_root),
+        "canonical_root": str(canonical_root),
+        "repo_slug": _repo_slug(canonical_root),
         "scope": resolved_scope,
         "brief_path": str(dest),
         "principles_path": str(base_dir / PRINCIPLES_FILENAME),
         "goals_path": str(base_dir / GOALS_FILENAME),
+        "principles_ref": principles_ref,
+        "goals_ref": goals_ref,
     }

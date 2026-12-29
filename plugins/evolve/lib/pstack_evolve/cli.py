@@ -351,7 +351,7 @@ def _handle_project(args: argparse.Namespace) -> int:
             max_lines=args.max_lines,
         )
         print(json.dumps(out, indent=2, sort_keys=True))
-        return 0 if out["ok"] else 1
+        return 0 if out["ok"] else 2
     tpl_dir = (
         Path(os.path.abspath(os.path.expanduser(args.templates_dir)))
         if args.templates_dir is not None

@@ -30,7 +30,7 @@ run_cli() {
    - Run small, concrete, read-only or isolated probes: timed micro-benchmarks, throwaway scratch prototypes (cleaned up or kept strictly in scratch/tmp), primary official docs/source inspection, real API/CLI behavior tests, or git/runtime data queries.
    - Record exact commands, versions/commits, and raw observed numbers — never extrapolate unobserved behavior.
 4. **Emit the decision brief:**
-   - Scaffold via `run_cli project research-init --repo . --slug "<short-slug>" --title "<ask>"` (respecting the project's resolved `repo` or `private` scope).
+   - Scaffold via `run_cli project research-init --repo . --slug "<short-slug>" --title "<ask>"` (when neither `design-principles.md` nor `project-goals.md` exists yet, pass `--scope private` for shared/coworker repos or `--scope repo` explicitly).
    - Fill every section concisely: cite exact `P#` alignments/conflicts, affected subsystem metrics, the table of observed probes, an explicit `Not verified` list, and one clear verdict:
      - **`BUILD`** — aligns with principles/goals and probes confirm feasibility; state the minimal next slice.
      - **`ADAPT`** — viable only with a stated scope/design change; name the exact change.
