@@ -1,0 +1,6 @@
+interface:
+  display_name: "Project Goals"
+  short_description: "Define and measure concrete success predicates for the project and subsystems"
+  default_prompt: "/project-goals init Define measurable project and subsystem goals"
+policy:
+  allow_implicit_invocation: false

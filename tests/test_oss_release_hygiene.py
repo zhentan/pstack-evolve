@@ -370,6 +370,44 @@ class TestOssReleaseHygiene(unittest.TestCase):
         self.assertTrue(summary["ok"])
         self.assertTrue(summary["check"])
 
+    def test_version_parity_and_github_ci_cd_workflows(self) -> None:
+        init_text = (REPO_ROOT / "core" / "pstack_evolve" / "__init__.py").read_text(encoding="utf-8")
+        m = re.search(r'^__version__\s*=\s*"([^"]+)"', init_text, re.MULTILINE)
+        self.assertIsNotNone(m)
+        assert m is not None
+        ver = m.group(1)
+        self.assertRegex(ver, r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
+
+        for rel in (
+            "core/manifests/evolve-agy.json",
+            "core/manifests/evolve-codex.json",
+            "core/manifests/audit-cap-agy.json",
+            "core/manifests/audit-cap-codex.json",
+            "plugins/evolve/plugin.json",
+            "plugins/evolve/.codex-plugin/plugin.json",
+            "plugins/audit-cap/plugin.json",
+            "plugins/audit-cap/.codex-plugin/plugin.json",
+        ):
+            got = json.loads((REPO_ROOT / rel).read_text(encoding="utf-8")).get("version")
+            self.assertEqual(got, ver, f"Version mismatch in {rel}: {got!r} != {ver!r}")
+
+        ci_yml = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+        rel_yml = REPO_ROOT / ".github" / "workflows" / "release.yml"
+        self.assertTrue(ci_yml.is_file(), "Missing .github/workflows/ci.yml")
+        self.assertTrue(rel_yml.is_file(), "Missing .github/workflows/release.yml")
+
+        ci_text = ci_yml.read_text(encoding="utf-8")
+        self.assertIn("scripts/build_plugins.py --check", ci_text)
+        self.assertIn("unittest discover -s tests", ci_text)
+        self.assertIn("contents: read", ci_text)
+
+        rel_text = rel_yml.read_text(encoding="utf-8")
+        self.assertIn("scripts/build_plugins.py --check", rel_text)
+        self.assertIn("unittest discover -s tests", rel_text)
+        self.assertIn("if: github.ref == 'refs/heads/main'", rel_text)
+        self.assertIn("gh release create", rel_text)
+        self.assertIn("SHA256SUMS.txt", rel_text)
+
 
 if __name__ == "__main__":
     unittest.main()

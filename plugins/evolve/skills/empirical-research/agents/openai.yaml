@@ -1,0 +1,6 @@
+interface:
+  display_name: "Empirical Research"
+  short_description: "Research asks and ideas empirically against project principles, goals, and skills"
+  default_prompt: "/empirical-research Evaluate this ask empirically against project principles and goals"
+policy:
+  allow_implicit_invocation: false
