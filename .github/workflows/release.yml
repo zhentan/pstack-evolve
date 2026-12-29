@@ -87,7 +87,7 @@ jobs:
           TAG="v${VERSION}"
 
           # Distinguish 404 (not published yet) from transient auth/API failures.
-          STATUS=$(gh api -i "repos/${REPO_SLUG}/releases/tags/${TAG}" 2>&1 | head -n 1 || true)
+          STATUS=$(gh api -i "repos/${REPO_SLUG}/releases/tags/${TAG}" 2>/dev/null | head -n 1 || true)
           if [[ "$STATUS" == *" 200 "* ]]; then
             echo "Release ${TAG} already exists; skipping publish."
             exit 0

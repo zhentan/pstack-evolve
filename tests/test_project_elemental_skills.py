@@ -141,9 +141,12 @@ class TestProjectElementalSkills(unittest.TestCase):
             self.assertFalse(p2_missing["ok"])
             self.assertTrue(any("P2" in issue["message"] and "Check" in issue["message"] for issue in p2_missing["issues"]))
 
-            # 4. Adding P2 Check makes everything pass
+            # 4. Adding P2 Check (plus an eval log line citing P1) makes everything pass (R1)
             p_path.write_text(
-                p_path.read_text(encoding="utf-8") + "  - **Check:** Idempotency integration tests pass.\n",
+                p_path.read_text(encoding="utf-8")
+                + "  - **Check:** Idempotency integration tests pass.\n\n"
+                + "## Principle Evals Log\n"
+                + "- P1 guided PR #42 cleanly.\n",
                 encoding="utf-8",
             )
             good = check_project_docs(repo_dir=repo, memory_dir=mem_dir, scope="repo")
@@ -213,13 +216,15 @@ class TestProjectElementalSkills(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     init_research_brief(repo_dir=repo, memory_dir=mem_dir, slug=bad_slug, scope="repo")
 
-            # Symlinked .agents rejected
+            # Symlinked .agents rejected in repo scope, but MUST NOT block explicit private scope (R6)
             repo2 = self._make_git_repo(root / "sym-app")
             outside = root / "outside"
             outside.mkdir()
             (repo2 / ".agents").symlink_to(outside)
             with self.assertRaises(ValueError):
                 init_research_brief(repo_dir=repo2, memory_dir=mem_dir, slug="probe", scope="repo")
+            priv_ok = init_research_brief(repo_dir=repo2, memory_dir=mem_dir, slug="probe-priv", scope="private")
+            self.assertEqual(priv_ok["scope"], "private")
 
     def test_cli_project_subcommands_exit_codes_and_custom_templates(self) -> None:
         cli_py = REPO_ROOT / "core" / "pstack_evolve" / "cli.py"

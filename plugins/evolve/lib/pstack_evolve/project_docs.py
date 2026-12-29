@@ -153,9 +153,10 @@ def _base_dir_for_scope(
     repo_base = worktree_root / ".agents"
     priv_base = mem_abs / "projects" / slug
 
-    # Check symlink safety on managed suffixes before probing existence
-    _reject_symlinks_under(worktree_root, repo_base)
-    if mem_abs.exists():
+    # Check symlink safety only for scopes actually being probed/used
+    if scope in ("auto", "repo"):
+        _reject_symlinks_under(worktree_root, repo_base)
+    if scope in ("auto", "private") and mem_abs.exists():
         _reject_symlinks_under(mem_abs, priv_base)
 
     if scope == "auto":
@@ -284,12 +285,16 @@ def _parse_principle_blocks(text: str) -> list[tuple[str, list[str]]]:
     blocks: list[tuple[str, list[str]]] = []
     current_id: str | None = None
     current_lines: list[str] = []
+    in_ignored_section = False
     for line in text.splitlines():
         if re.match(r"^##\s+", line):
             if current_id is not None:
                 blocks.append((current_id, current_lines))
                 current_id = None
                 current_lines = []
+            in_ignored_section = bool(re.match(r"(?i)^##\s+.*(?:eval|log|history)\b", line))
+            continue
+        if in_ignored_section:
             continue
         m = _PRINCIPLE_HEAD_RE.match(line)
         if m:
@@ -306,7 +311,7 @@ def _parse_principle_blocks(text: str) -> list[tuple[str, list[str]]]:
 
 def _strip_empty_skeleton_markers(value: str) -> str:
     cleaned = re.sub(r"<!--.*?-->", "", value).strip()
-    cleaned = cleaned.strip("`*_-: .").strip()
+    cleaned = cleaned.strip("`*_-: .\u2014\u2013").strip()
     return cleaned
 
 
