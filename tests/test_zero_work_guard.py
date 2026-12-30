@@ -129,6 +129,72 @@ class TestZeroWorkGuard(unittest.TestCase):
             self.assertNotEqual(too_few.returncode, 0)
             self.assertTrue(any("ZERO_WORK_VIOLATION" in v for v in json.loads(too_few.stdout)["violations"]))
 
+    def test_empty_discovery_import_error_and_subtest_skip_handling(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 1. Empty discovery -> ZERO_WORK_VIOLATION
+            empty_dir = root / "empty_tests"
+            empty_dir.mkdir()
+            empty_proc = subprocess.run(
+                [sys.executable, str(GUARD_SCRIPT), "--start-dir", str(empty_dir), "--min-executed", "1", "--quiet", "--json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(empty_proc.returncode, 0)
+            edata = json.loads(empty_proc.stdout)
+            self.assertEqual(edata["executed"], 0)
+            self.assertTrue(any("ZERO_WORK_VIOLATION" in v for v in edata["violations"]))
+
+            # 2. Broken import -> errors >= 1, fail closed
+            bad_dir = root / "broken_tests"
+            self._write_suite(bad_dir, "import nonexistent_module_xyz_12345\n")
+            bad_proc = subprocess.run(
+                [sys.executable, str(GUARD_SCRIPT), "--start-dir", str(bad_dir), "--min-executed", "1", "--quiet", "--json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_proc.returncode, 0)
+            bdata = json.loads(bad_proc.stdout)
+            self.assertFalse(bdata["ok"])
+            self.assertGreaterEqual(bdata["errors"], 1)
+
+            # 3. SubTest skip still enforces skip allowlist without undercounting method execution
+            sub_dir = root / "subtest_tests"
+            self._write_suite(
+                sub_dir,
+                "import unittest\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_multi(self):\n"
+                "        with self.subTest(case='a'): self.assertTrue(True)\n"
+                "        with self.subTest(case='b'): self.skipTest('CLI binary not installed')\n",
+            )
+            sub_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(GUARD_SCRIPT),
+                    "--start-dir",
+                    str(sub_dir),
+                    "--min-executed",
+                    "1",
+                    "--max-skips",
+                    "1",
+                    "--allow-skip-substring",
+                    "CLI binary not installed",
+                    "--quiet",
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(sub_proc.returncode, 0, sub_proc.stderr)
+            sdata = json.loads(sub_proc.stdout)
+            self.assertTrue(sdata["ok"])
+            self.assertEqual(sdata["executed"], 1)
+            self.assertEqual(sdata["skipped"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

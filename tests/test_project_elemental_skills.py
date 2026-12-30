@@ -146,7 +146,7 @@ class TestProjectElementalSkills(unittest.TestCase):
                 p_path.read_text(encoding="utf-8")
                 + "  - **Check:** Idempotency integration tests pass.\n\n"
                 + "## Hard Invariants\n"
-                + "- Ledger balance conservation must be verified by CI tests on every commit.\n\n"
+                + "- P99: Ledger balance conservation must be verified by CI tests on every commit.\n\n"
                 + "## Principle Evals Log\n"
                 + "- P1 guided PR #42 cleanly.\n",
                 encoding="utf-8",
@@ -161,17 +161,17 @@ class TestProjectElementalSkills(unittest.TestCase):
             self.assertTrue(good["ok"], f"Expected ok, got issues: {good['issues']}")
             self.assertEqual(good["issues"], [])
 
-            # Empty Hard Invariants or Priority Order sections must fail closed
+            # Empty Hard Invariants (or horizontal rule only) or Priority Order sections must fail closed
             bad_inv_text = p_path.read_text(encoding="utf-8").replace(
-                "- Ledger balance conservation must be verified by CI tests on every commit.",
-                "- ",
+                "- P99: Ledger balance conservation must be verified by CI tests on every commit.",
+                "---",
             )
             p_path.write_text(bad_inv_text, encoding="utf-8")
             bad_inv = check_project_docs(repo_dir=repo, memory_dir=mem_dir, scope="repo")
             self.assertFalse(bad_inv["ok"])
             self.assertTrue(any("Hard Invariants" in i["message"] for i in bad_inv["issues"]))
             p_path.write_text(
-                bad_inv_text.replace("- \n", "- Never double-settle an escrow.\n"),
+                bad_inv_text.replace("---\n", "- Never double-settle an escrow.\n"),
                 encoding="utf-8",
             )
 

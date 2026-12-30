@@ -292,7 +292,7 @@ def _parse_principle_blocks(text: str) -> list[tuple[str, list[str]]]:
                 blocks.append((current_id, current_lines))
                 current_id = None
                 current_lines = []
-            in_ignored_section = bool(re.match(r"(?i)^##\s+.*(?:eval|log|history|invariant)\b", line))
+            in_ignored_section = bool(re.match(r"(?i)^##\s+.*(?:evals?|logs?|history|invariants?)\b", line))
             continue
         if in_ignored_section:
             continue
@@ -328,6 +328,9 @@ def _section_has_nonempty_item(text: str, heading_regex: str) -> bool | None:
                 in_section = False
             continue
         if in_section:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or re.match(r"^[-*_]{3,}$", stripped):
+                continue
             cleaned = re.sub(r"^\s*(?:[-*+]|\d+\.)\s*", "", line)
             if _strip_empty_skeleton_markers(cleaned):
                 return True

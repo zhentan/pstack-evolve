@@ -48,7 +48,12 @@ def run_guarded_suite(
     result = runner.run(suite)
 
     skipped_list = [(str(test), str(reason)) for test, reason in result.skipped]
-    executed = result.testsRun - len(skipped_list)
+    # SubTest skips add entries to result.skipped without incrementing testsRun per subTest.
+    subtest_cls = getattr(unittest.case, "_SubTest", None)
+    method_skips = sum(
+        1 for test, _ in result.skipped if not (subtest_cls is not None and isinstance(test, subtest_cls))
+    )
+    executed = max(0, result.testsRun - method_skips)
     violations: list[str] = []
 
     if result.errors:
