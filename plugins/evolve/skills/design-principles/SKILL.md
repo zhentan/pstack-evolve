@@ -29,7 +29,7 @@ run_cli() {
 ### 1. `/design-principles init [--private]`
 1. Run `run_cli project init --repo . --kind principles --scope <repo|private>`.
 2. Inspect the codebase's existing architecture, tests, and config, then interview the user briefly (`<= 5` focused questions) to lock in **3–8 durable, falsifiable principles (`P1..Pn`)**.
-3. **Anti-platitude filter:** Every principle MUST pass the reversal test (*could a reasonable team choose the opposite?*). Require explicit **Tradeoff** (`When X vs. Y, choose X`) and **Check** (how a diff, linter, or test verifies it). Prefer encoding checks in code/linters over prose whenever enforceable.
+3. **Anti-platitude filter:** Every principle MUST pass the reversal test (*could a reasonable team choose the opposite?*). Require explicit **Tradeoff** (`When X vs. Y, choose X`), **Default** (choice when ambiguous), and **Check** (how a diff, linter, or test verifies it). Put non-negotiable rules under `## Hard Invariants` and enforce them in code, types, or CI — never prose alone.
 4. Run `run_cli project check --repo .` and fix any line-cap, placeholder, or missing-tradeoff failures before finishing.
 
 ### 2. `/design-principles add "<decision>"`

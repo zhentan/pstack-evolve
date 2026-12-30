@@ -398,12 +398,12 @@ class TestOssReleaseHygiene(unittest.TestCase):
 
         ci_text = ci_yml.read_text(encoding="utf-8")
         self.assertIn("scripts/build_plugins.py --check", ci_text)
-        self.assertIn("unittest discover -s tests", ci_text)
+        self.assertIn("scripts/run_tests_guarded.py", ci_text)
         self.assertIn("contents: read", ci_text)
 
         rel_text = rel_yml.read_text(encoding="utf-8")
         self.assertIn("scripts/build_plugins.py --check", rel_text)
-        self.assertIn("unittest discover -s tests", rel_text)
+        self.assertIn("scripts/run_tests_guarded.py", rel_text)
         self.assertIn("if: github.ref == 'refs/heads/main'", rel_text)
         self.assertIn("gh release create", rel_text)
         self.assertIn("SHA256SUMS.txt", rel_text)

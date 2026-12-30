@@ -14,7 +14,7 @@ from .pointer import (
 )
 from .redact import redact_secrets
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = [
     "MARKER_BEGIN",

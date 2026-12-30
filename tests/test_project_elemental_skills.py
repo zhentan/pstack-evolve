@@ -141,17 +141,52 @@ class TestProjectElementalSkills(unittest.TestCase):
             self.assertFalse(p2_missing["ok"])
             self.assertTrue(any("P2" in issue["message"] and "Check" in issue["message"] for issue in p2_missing["issues"]))
 
-            # 4. Adding P2 Check (plus an eval log line citing P1) makes everything pass (R1)
+            # 4. Adding P2 Check + Hard Invariants + Priority Order + eval log line makes everything pass
             p_path.write_text(
                 p_path.read_text(encoding="utf-8")
                 + "  - **Check:** Idempotency integration tests pass.\n\n"
+                + "## Hard Invariants\n"
+                + "- Ledger balance conservation must be verified by CI tests on every commit.\n\n"
                 + "## Principle Evals Log\n"
                 + "- P1 guided PR #42 cleanly.\n",
+                encoding="utf-8",
+            )
+            g_path.write_text(
+                g_path.read_text(encoding="utf-8")
+                + "\n## Priority Order\n"
+                + "1. Funds safety > Latency > Feature breadth\n",
                 encoding="utf-8",
             )
             good = check_project_docs(repo_dir=repo, memory_dir=mem_dir, scope="repo")
             self.assertTrue(good["ok"], f"Expected ok, got issues: {good['issues']}")
             self.assertEqual(good["issues"], [])
+
+            # Empty Hard Invariants or Priority Order sections must fail closed
+            bad_inv_text = p_path.read_text(encoding="utf-8").replace(
+                "- Ledger balance conservation must be verified by CI tests on every commit.",
+                "- ",
+            )
+            p_path.write_text(bad_inv_text, encoding="utf-8")
+            bad_inv = check_project_docs(repo_dir=repo, memory_dir=mem_dir, scope="repo")
+            self.assertFalse(bad_inv["ok"])
+            self.assertTrue(any("Hard Invariants" in i["message"] for i in bad_inv["issues"]))
+            p_path.write_text(
+                bad_inv_text.replace("- \n", "- Never double-settle an escrow.\n"),
+                encoding="utf-8",
+            )
+
+            bad_prio_text = g_path.read_text(encoding="utf-8").replace(
+                "1. Funds safety > Latency > Feature breadth",
+                "1. ",
+            )
+            g_path.write_text(bad_prio_text, encoding="utf-8")
+            bad_prio = check_project_docs(repo_dir=repo, memory_dir=mem_dir, scope="repo")
+            self.assertFalse(bad_prio["ok"])
+            self.assertTrue(any("Priority Order" in i["message"] for i in bad_prio["issues"]))
+            g_path.write_text(
+                bad_prio_text.replace("1. \n", "1. Funds safety > Latency\n"),
+                encoding="utf-8",
+            )
 
             # 5. Exceeding 80-line cap fails check
             p_path.write_text(p_path.read_text(encoding="utf-8") + ("\n- filler" * 85) + "\n", encoding="utf-8")

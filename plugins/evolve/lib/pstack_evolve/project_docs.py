@@ -292,7 +292,7 @@ def _parse_principle_blocks(text: str) -> list[tuple[str, list[str]]]:
                 blocks.append((current_id, current_lines))
                 current_id = None
                 current_lines = []
-            in_ignored_section = bool(re.match(r"(?i)^##\s+.*(?:eval|log|history)\b", line))
+            in_ignored_section = bool(re.match(r"(?i)^##\s+.*(?:eval|log|history|invariant)\b", line))
             continue
         if in_ignored_section:
             continue
@@ -313,6 +313,25 @@ def _strip_empty_skeleton_markers(value: str) -> str:
     cleaned = re.sub(r"<!--.*?-->", "", value).strip()
     cleaned = cleaned.strip("`*_-: .\u2014\u2013").strip()
     return cleaned
+
+
+def _section_has_nonempty_item(text: str, heading_regex: str) -> bool | None:
+    """If a matching `##` section exists, return whether it contains at least one non-empty item; else None."""
+    in_section = False
+    found_section = False
+    for line in text.splitlines():
+        if re.match(r"^##\s+", line):
+            if re.match(heading_regex, line, re.IGNORECASE):
+                in_section = True
+                found_section = True
+            else:
+                in_section = False
+            continue
+        if in_section:
+            cleaned = re.sub(r"^\s*(?:[-*+]|\d+\.)\s*", "", line)
+            if _strip_empty_skeleton_markers(cleaned):
+                return True
+    return False if found_section else None
 
 
 def _has_real_match(pattern: re.Pattern[str], lines: list[str]) -> bool:
@@ -409,6 +428,14 @@ def check_project_docs(
                             "message": f"{pid} in {PRINCIPLES_FILENAME} lacks a non-empty Check clause.",
                         }
                     )
+        if _section_has_nonempty_item(p_text, r"^##\s+Hard\s+Invariants\b") is False:
+            issues.append(
+                {
+                    "file": str(p_path),
+                    "severity": "error",
+                    "message": f"{PRINCIPLES_FILENAME} has an empty '## Hard Invariants' section.",
+                }
+            )
 
     if g_path.is_file():
         g_text = g_path.read_text(encoding="utf-8")
@@ -447,6 +474,14 @@ def check_project_docs(
                     "file": str(g_path),
                     "severity": "error",
                     "message": f"{GOALS_FILENAME} has no non-empty Verify command or runnable predicate.",
+                }
+            )
+        if _section_has_nonempty_item(g_text, r"^##\s+Priority\s+Order\b") is False:
+            issues.append(
+                {
+                    "file": str(g_path),
+                    "severity": "error",
+                    "message": f"{GOALS_FILENAME} has an empty '## Priority Order' section.",
                 }
             )
 

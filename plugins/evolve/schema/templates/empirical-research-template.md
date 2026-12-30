@@ -6,19 +6,20 @@
 - **Goals:** `{{GOALS_PATH}}`
 - **Verdict:** `BUILD` | `ADAPT` | `SKIP` *(pick one after probes finish)*
 
-## Ask & Load-Bearing Assumptions
+## Ask & Falsifying Hypothesis
 - **Ask / Idea:** <!-- 1-2 lines -->
 - **Key assumptions to test empirically:**
   1. <!-- Assumption 1 -->
+- **Falsification bar:** <!-- Exact observed result that would prove this idea wrong or force SKIP -->
 
 ## Principles & Goals Alignment
-- **Supports:** <!-- Cite P# and subsystem goals -->
+- **Supports:** <!-- Cite P# principles, Hard Invariants, and Priority Order / subsystem goals -->
 - **Conflicts / Tensions:** <!-- Cite exact P# conflicts or metric risks -->
 
-## Empirical Probes Run
-| # | Probe / Command / Source | Observed Result |
+## Empirical Probes & Falsifying Prototypes
+| # | Probe / Falsifying Prototype / Primary Source | Observed Result |
 | --- | --- | --- |
-| 1 | `<!-- exact command, benchmark, throwaway repro, or primary doc URL -->` | <!-- exact measured output --> |
+| 1 | `<!-- exact command, throwaway repro, benchmark, or primary doc URL -->` | <!-- exact measured output --> |
 
 ## Decision & Next Step
 - **Recommendation:** <!-- BUILD / ADAPT / SKIP + 2-3 crisp sentences -->

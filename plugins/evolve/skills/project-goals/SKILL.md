@@ -28,10 +28,10 @@ run_cli() {
 
 ### 1. `/project-goals init [--private]`
 1. Run `run_cli project init --repo . --kind goals --scope <repo|private>`.
-2. Survey the repo's entry points, packages/apps, tests, CI, and live endpoints to propose the **North Star outcome** and **3–7 core subsystems** (e.g., Auth, API, Data/Settlement, UI, Worker).
+2. Survey the repo's entry points, packages/apps, tests, CI, and live endpoints to propose the **North Star outcome**, an explicit **Priority Order** (`1. ... > 2. ...` tie-breaker when subsystem goals compete), and **3–7 core subsystems** (e.g., Auth, API, Data/Settlement, UI, Worker).
 3. For each subsystem, pin down:
    - **Metric:** Concrete target or invariant (latency, error budget, zero-data-loss, pass rate, core flow).
-   - **Verify:** An actual runnable command, test suite, or live probe (never a vague prose wish).
+   - **Verify:** An actual fail-closed runnable command, test suite, or live probe (zero-work guarded: must fail if 0 tests run or silently skipped — never a vague prose wish).
    - **Alert / Rollback:** Exact condition that blocks shipping or requires rollback.
 4. Run `run_cli project check --repo .` and resolve every violation before finishing.
 
