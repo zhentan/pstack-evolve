@@ -30,8 +30,13 @@ jobs:
       - name: Verify deterministic plugin bundles
         run: python3 scripts/build_plugins.py --check
 
-      - name: Run unit and OSS release hygiene tests
-        run: python3 -m unittest discover -s tests -v
+      - name: Run zero-work guarded unit and OSS release hygiene tests
+        run: >
+          python3 scripts/run_tests_guarded.py
+          --min-executed 70
+          --max-skips 4
+          --allow-skip-substring "CLI binary not installed"
+          --allow-skip-substring "CLI binaries are required"
 
       - name: Verify version parity across core and manifests
         id: version
